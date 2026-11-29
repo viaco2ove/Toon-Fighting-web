@@ -534,10 +534,14 @@
   .skillpop.fx-poison{--fxc:#88dd33;--sk1:#f0ffdc;--sk2:#a8e84e;--sk3:#4e9e12;--skg:rgba(150,230,80,.5)}
   .skillpop.fx-bleed{--fxc:#dd2233;--sk1:#ffd8d8;--sk2:#e84a58;--sk3:#8e0f1e;--skg:rgba(230,60,70,.5)}
   /* ---------- 回合过场横幅（前端自绘，2026-11-29）----------
-     引擎 lifebar 的回合宣告（YOU WIN/YOU LOSE/DRAW/Perfect，fight.def ai.win*/ai.lose* 组）
-     已整块禁用（过场期实机卡死，用户拍板绕开引擎渲染层）。回合 KO 后 combatfx.lua 报
-     TF_OVER:w=<胜方>,r=<回合号> → 这里自绘 WIN/LOSE/DRAW 横幅；下一回合开始
-     （TF_ROUND）或 2.6s 兜底收起。动画只用 opacity/transform（载入类动画红线）。 */
+     引擎 lifebar 的回合宣告（YOU WIN / YOU LOSE / DRAW / Perfect，fight.def 的 ai.win、
+     ai.lose 等宣告键）已整块禁用（过场期实机卡死，用户拍板绕开引擎渲染层）。
+     回合 KO 后 combatfx.lua 报 TF_OVER:w=<胜方>,r=<回合号> → 这里自绘 WIN/LOSE/DRAW
+     横幅；下一回合开始（TF_ROUND）或 2.6s 兜底收起。
+     动画只用 opacity/transform（载入类动画红线）。
+     ⚠️ 注释里严禁出现「星号紧跟斜杠」的字符序列（2026-11-29 实锤：上一版注释里
+     引用了「ai.win」加「星号斜杠」加「ai.lose」的写法，注释在星号斜杠处提前
+     终止，后面裸文本吞掉 #rann 主规则 → 横幅 static 定位挂在左上角）。 */
   #rann{position:fixed;inset:0;z-index:46;display:none;align-items:center;justify-content:center;
     pointer-events:none;text-align:center;perspective:600px}
   #rann.on{display:flex}
@@ -6514,6 +6518,10 @@
     FIGHT_READY = false;
     window.__tfFightReady = false;
     revealBattle._done = false;
+    // 回合过场横幅/比分一并清（startEngine 是所有开打路径的必经点——
+    // 黑屏自愈/换人重打等不经 beginMatch 的重启也要把上一场的残留收掉）
+    rannScore = { 1: 0, 2: 0 };
+    hideRoundAnnounce();
     readyEl.classList.remove('stage2');   // 进战斗加载 = 默认形态（img_8 + 强尼），二阶段佐助只在结算过渡用
     readyEl.classList.add('on');
     // 载入期的等待反馈由 #ready 的新载入条承担（加载中。。。+条纹进度+佐助疾跑，
