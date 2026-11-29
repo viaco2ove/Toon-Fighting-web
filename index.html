@@ -474,6 +474,13 @@
   #facebar{position:fixed;top:108px;left:14px;right:14px;z-index:30;display:none;
     justify-content:space-between;gap:12px;pointer-events:none}
   #facebar.on{display:flex}
+  /* 当前电脑难度徽章：战斗层 facebar 下方右侧（2026-11-30 用户指定位置，箭头处） */
+  #aibad{position:fixed;top:160px;left:18px;z-index:31;display:none;align-items:center;gap:6px;
+    padding:4px 10px;border-radius:8px;background:rgba(7,8,11,.72);border:1px solid #2a3140;
+    color:#cbd5e1;letter-spacing:.4px;pointer-events:none}
+  #aibad.on{display:flex}
+  #aibad i{font-style:normal;color:#8b93a7;font-size:10.5px}
+  #aibad b{color:#ffc233;font-size:13px;font-weight:600}
   #facebar .face{display:flex;align-items:center;gap:9px;padding:7px 12px;border-radius:10px;
     background:rgba(7,8,11,.72);border:1px solid #2a3140}
   #facebar .face.p2{flex-direction:row-reverse;text-align:right}
@@ -857,6 +864,7 @@
     #skills button{padding:7px;font-size:10.5px}
     #skills button b{font-size:9px}
     #facebar .face{padding:5px 8px;gap:7px}
+    #aibad{top:158px;left:10px}
     #facebar .glyph{width:40px;height:40px;font-size:15px}
     #facebar .muglyph{width:36px;height:36px;font-size:10px}
     #facebar .nm b{font-size:11px}
@@ -907,6 +915,7 @@
     /* 键序提示改行内跟在技能名后：面板压成单行钮（3 行 ≈90px），避免顶进 facebar */
     #skills button b{display:inline;margin-left:5px;font-size:8.5px;margin-top:0}
     #facebar{top:72px;left:8px;right:8px}
+    #aibad{top:124px;left:10px}
     #facebar .face{padding:4px 8px;gap:6px}
     #facebar .glyph{width:36px;height:36px;font-size:14px}
     #facebar .muglyph{width:32px;height:32px}
@@ -1278,6 +1287,7 @@
 
 <div id="hud"><b>P1</b> ←↑↓→ 移动 · <b>Z</b> 轻拳 · <b>X</b> 中拳 · <b>C</b> 重拳 · <b>A/S/D</b> 组合 · <b>Enter</b> 确认</div>
 <div id="facebar"></div>
+<div id="aibad"></div>
 <div id="speech"></div>
 <div id="rann"><div><span class="rann-big" id="rann-big"></span><span class="rann-sub" id="rann-sub"></span></div></div>
 <div id="tools">
@@ -6429,6 +6439,20 @@
 
   // ---------------- 对局头像条（双头像）+ 结算回写（M3） ----------------
   const facebarEl = document.getElementById('facebar');
+  const aibadEl = document.getElementById('aibad');
+  // 当前电脑难度徽章：档位名(AI值)。AI 1/3/6/8=简单/一般/困难/地狱；
+  // 生存乘法换算后可能落到 2/4/5/7 等，按区间归到最近档位显示实际数值。
+  function aiLabel(v) {
+    const n = Math.max(0, Math.round(Number(v) || 0));
+    const nm = n <= 0 ? '练习' : n <= 1 ? '简单' : n <= 3 ? '一般' : n <= 6 ? '困难' : '地狱';
+    return nm + '(' + n + ')';
+  }
+  function showAIBadge(v) {
+    if (!aibadEl) return;
+    aibadEl.innerHTML = '<i>难度</i><b>' + aiLabel(v) + '</b>';
+    aibadEl.classList.add('on');
+    window.__tfAIBadge = aiLabel(v);   // 探针观测点
+  }
   function faceInfo(side) {
     const c = CONN.roster && CONN.roster.storyChars.find((x) => x.side === side);
     const charId = side === 'p1'
@@ -6452,7 +6476,7 @@
     };
   }
   function renderFacebar() {
-    if (!engineStarted && !CONN.roster) { facebarEl.classList.remove('on'); return; }
+    if (!engineStarted && !CONN.roster) { facebarEl.classList.remove('on'); aibadEl.classList.remove('on'); return; }
     const a = faceInfo('p1'), b = faceInfo('p2');
     const mk = (f, cls) =>
       '<div class="face ' + cls + '" data-side="' + cls + '"><div class="glyph">' + f.glyph + '</div>' +
@@ -6990,12 +7014,22 @@
     }
 
     const go = new Go();
+    // ⚠️ 退出后必须清掉 Go 的待触发 timer 表（_scheduledTimeouts）。
+    // wasm_exec.js 的 scheduleTimeoutEvent 回调是「_resume(); while(表里还有这个 id)
+    // { warn; _resume(); }」—— 正常靠 resume 后 Go runtime 调 clearTimeoutEvent 收表退出。
+    // 引擎 os.Exit 后浏览器侧未到期的 timer（音频线程等注册的）到期回调时，
+    // 若 _resume 被下面包装成 no-op，Go 永远不会清表 → while 无限循环 →
+    // JS 主线程卡死（missed timeout event 刷屏几万条、结算 3s reload/自愈链/冻结看门狗
+    // 全部停摆 —— 2026-11-29 实报「播完 YOU WIN 卡死疯狂 timeout」的根因）。
+    // 退出时清表 = while 判断直接为 false，回调一次空转后返回。
+    const killGoTimers = () => { try { go._scheduledTimeouts.clear(); } catch (e) { /* 已删实例 */ } };
     // wasm_exec.js 的 runtime.wasmExit 只调 this.exit(code)（默认仅 console.warn），
     // 不 resolve _exitPromise —— 引擎在后续回调（音频/rAF resume）里 os.Exit 时
     // go.run() 的 promise 永远挂起，自愈链收不到通知。包一层：已退出就 resolve。
     const origGoExit = go.exit;
     go.exit = (code) => {
       if (go.exited) {
+        killGoTimers();
         try { if (code !== 0) console.warn('exit code:', code); } catch (e) { /* 退出路径别再抛 */ }
         try { go._resolveExitPromise(); } catch (e) { /* 可能已 resolve */ }
         return;
@@ -7004,8 +7038,11 @@
     };
     // 引擎 os.Exit 后，oto 的音频回调还会继续踩调度器 → 「Go program has already
     // exited」uncaught 刷屏。实例级包一层（vendor 的 wasm_exec.js 不动）：已退出就静默。
+    // 顺带清 timer 表 —— timer 回调也会走这里，双保险。
     const origResume = go._resume.bind(go);
-    go._resume = function () { if (go.exited) return; return origResume(); };
+    go._resume = function () { if (go.exited) { killGoTimers(); return; } return origResume(); };
+    // 探针观测点（自愈链回归用）
+    window.__tfGo = go;
     // GOGC / GOMEMLIMIT 都可用 URL 参数覆盖（改这个不用重编 wasm）。
     // 两个参数联动：GOGC 抬高等于放宽堆目标，一旦撞上 GOMEMLIMIT 会触发更频繁的
     // limit GC —— 实测 200 + 800MiB 明显差于 100 + 800MiB（见 .cache/scripts/compare-gogc.mjs），
@@ -7106,6 +7143,7 @@
     // 生存模式开打：把「当前进度」落地（开始新一局 = 认下这一关的起点 + 编队）
     if (MODE === 'survival') saveSurvProgress(Math.max(1, Number(q.get('stage') || 1)), false);
     const aiVal = MODE === 'practice' ? 0 : (MODE === 'survival' ? survAiNow() : curAI);
+    showAIBadge(aiVal);
     startEngine(rs.p1, MODE === 'practice' ? rs.p2 : rs.p2, aiVal).catch(fail);
     setTimeout(() => hudEl.classList.add('fade'), 8000);
     window.addEventListener('mousemove', (e) => {
@@ -7181,6 +7219,7 @@
         //（此前 auto 直启不设，菜单 id=null → 指令装载直接空转）
         if (q.get('p1')) curP1 = q.get('p1');
         if (q.get('p2')) curP2 = q.get('p2');
+        showAIBadge(MODE === 'practice' ? 0 : (a === null ? 0 : Number(a)));
         await startEngine([curP1], [curP2], a === null ? 0 : Number(a));
         return;
       }
