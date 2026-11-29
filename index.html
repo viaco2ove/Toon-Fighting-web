@@ -579,7 +579,7 @@
   .moverow span{font-size:13px;color:#c3ccd9}
   .moverow .keys{font-family:Consolas,monospace;font-size:12px;color:var(--gold)}
   /* 未接线指令（cmd 有定义但 st 状态机没引用）：灰显 + 「未接线」小标 */
-  .moverow.unwired{opacity:.55}
+  .moverow.unwired{opacity: 0.89;background: #495792;}
   .moverow .unwired-tag{font-style:normal;font-size:10px;color:#7d8797;border:1px solid var(--line);
     border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
   .moverow .mv-note{flex-basis:100%;font-size:11px;color:#8f9aab;margin-top:2px}
@@ -5804,29 +5804,48 @@
   // 菜单「当前角色招式」：只显示角色资产 .cmd 原生的搓招指令
   //（FFDecode.loadCommands 提取 + st 引用过滤——按了也白发的指令不显示）。
   // 泛技能（genericSkills）是技能条按钮的功能位，不进这个列表（2026-11-29 用户要求）。
-  const CMD_BTN = { a: '轻拳', b: '中拳', c: '重拳', x: '攻击X', y: '攻击Y', z: '攻击Z', s: 'START' };
-  const CMD_DIR = { D: '↓', DB: '↙', B: '←', F: '→', U: '↑', UB: '↖', UF: '↗' };
-  // MUGEN cmd 语义（大小写敏感）：大写=方向、小写=按钮；修饰前缀 ~=松开 / /=按住
-  // $=仅正方向(不含斜向) > =缓冲；「Ns」=保持 N 帧（带数字才是蓄力时长，裸 s 是 START 键）
+  const CMD_BTN = { a: 'A', b: 'B', c: 'C', x: 'X', y: 'Y', z: 'Z', s: 'START' };
+  // 方向表（⚠️ DF=下前↘ 曾漏写导致字面显示，2026-11-29 补）
+  const CMD_DIR = { D: '↓', DF: '↘', DB: '↙', B: '←', F: '→', U: '↑', UB: '↖', UF: '↗' };
+  // KOF 招式表紧凑风格（图 2 同款）：方向箭头连写 + 按钮 +字母（A=轻拳 B=中拳 C=重拳 X/Y/Z=攻击）；
+  // ~ 释放态不标符号（KOF 表惯例），~数字=蓄 N 帧（「↙蓄30」），/ = 按住保持（「蓄←」）。
   function cmdLabel(tokens) {
-    return (tokens || []).map((t) => {
-      const raw = String(t).trim();
-      let pre = '';
-      let s = raw;
-      while (s.length && /^[~/$>]/.test(s[0])) {
-        if (s[0] === '~') pre += '松开';
-        else if (s[0] === '/') pre += '按住';
-        else if (s[0] === '$') pre += '仅正';
-        else if (s[0] === '>') pre += '缓冲';
-        s = s.slice(1);
+    const parts = [];
+    const btns = [];
+    for (const raw of (tokens || [])) {
+      let s = String(raw).trim();
+      let hold = false, chargeFrames = 0;
+      for (;;) {
+        const c = s[0] || '';
+        if (c === '/') { hold = true; s = s.slice(1); continue; }
+        if (c === '~') {
+          const cm = /^(\d+)/.exec(s.slice(1));
+          if (cm) chargeFrames = Number(cm[1]);
+          s = s.slice(1).replace(/^\d+/, '');
+          continue;
+        }
+        if (c === '$' || c === '>') { s = s.slice(1); continue; }
+        break;
       }
-      const charge = /^(\d+)s$/i.exec(s);
-      if (charge) return pre + '蓄' + charge[1] + '帧';
+      const ch = /^\d+s$/i.exec(s);
+      if (ch) { chargeFrames = Number(ch[0]); s = ''; }
       const up = s.toUpperCase();
-      if (CMD_DIR[up] && !/^[abcxyz]$/.test(s)) return pre + CMD_DIR[up];   // 方向（小写 b 是按钮不是 Back）
-      if (/^[abcxyzs]$/.test(s)) return pre + (CMD_BTN[s] || s);
-      return raw;                            // 未知 token 原样保留
-    }).join(' ');
+      if (CMD_DIR[up] && !/^[abcxyz]$/.test(s)) {
+        parts.push((chargeFrames ? CMD_DIR[up] + '蓄' + chargeFrames : (hold ? '蓄' : '') + CMD_DIR[up]));
+        continue;
+      }
+      if (/^[abcxyzs]$/.test(s)) {
+        const b = CMD_BTN[s] || s;
+        if (hold) parts.push('蓄');
+        btns.push(b);
+        continue;
+      }
+      if (chargeFrames) { parts.push('蓄' + chargeFrames); continue; }
+      parts.push(String(raw).trim());
+    }
+    const dirPart = parts.join('');
+    const btnPart = btns.length ? '+' + btns.join('+') : '';
+    return (dirPart + btnPart) || '-';
   }
   // 招式分类（KOF 招式表习惯，5 标签页）：启发式按指令形态 + 名字线索；
   // 资产集 combat-move-list/<id>.json 的人工字段（cat/note）优先于启发式。
@@ -5935,6 +5954,10 @@
       tabs.appendChild(b);
     }
     mv.appendChild(tabs);
+    const legend = document.createElement('div');
+    legend.className = 'bm-ai-note';
+    legend.textContent = '指令读法：A=轻拳 B=中拳 C=重拳 X/Y/Z=攻击；「蓄」=按住保持（数字=帧数）；「未接线」=资产有定义但状态机没引用，搓了无反应';
+    mv.appendChild(legend);
     if (aiCount) {
       const note = document.createElement('div');
       note.className = 'bm-ai-note';
