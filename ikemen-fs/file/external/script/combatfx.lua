@@ -29,6 +29,7 @@ combatfx.tick = 0
 combatfx.last = {} -- pn -> 上一次采样的 life
 combatfx.cmdSeq = -1
 combatfx.fight = false -- 是否已经报过「战斗画面已就绪」
+combatfx.over = false -- 本回合是否已报过 TF_OVER（每回合 KO 重置）
 combatfx.tlTick = 0 -- TF_TL 时间线的帧计数
 
 local function combatfx_pos()
@@ -121,9 +122,24 @@ local function combatfx_stage()
 	-- 回合结束（3）→ 结算（4）：胜负定格。此刻 print 一次 TF_OVER，
 	-- 前端立刻摘浮动头像/挂加载过渡 —— 不等 tf-result 落盘（os.Exit 与
 	-- 落盘/轮询有竞态，实机出现过「结算后头像残留 + 黑屏窗口」）。
+	-- 2026-11-29 前端自绘回合过场（引擎 lifebar 宣告已在 fight.def 禁用）：
+	--   TF_OVER:w=<1 我方|2 对方|0 平>,r=<回合号>  前端据此显示 WIN/LOSE 横幅；
+	--   over 边沿每回合 KO 都要报 —— 旧版是一次 latch，turns 第 2/3 回合
+	--   不再上报（实锤缺陷）。清边沿放在新回合检测里（见下）。
 	if rs >= 3 and not combatfx.over then
 		combatfx.over = true
-		print('TF_OVER:1')
+		local w1, w2 = false, false
+		if player(1) then w1 = win() end
+		if player(2) then w2 = win() end
+		player(1)
+		local w = (w1 and not w2 and 1) or (w2 and not w1 and 2) or 0
+		print('TF_OVER:w=' .. tostring(w) .. ',r=' .. tostring(roundNo()))
+	end
+	-- 新回合开始（rs 从 3/4 回到 1/2）：清 TF_OVER 边沿 + 通知前端收过场横幅。
+	-- 首回合由 TF_FIGHT 揭幕（fight=true 才算打过一回合），不发 TF_ROUND。
+	if rs >= 1 and rs <= 2 and combatfx.fight and combatfx.over then
+		combatfx.over = false
+		print('TF_ROUND:1')
 	end
 end
 

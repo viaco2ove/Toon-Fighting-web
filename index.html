@@ -533,6 +533,31 @@
   .skillpop.fx-dark{--fxc:#b06ae0;--sk1:#f0d8ff;--sk2:#b05ce8;--sk3:#4a1260;--skg:rgba(170,80,220,.55)}
   .skillpop.fx-poison{--fxc:#88dd33;--sk1:#f0ffdc;--sk2:#a8e84e;--sk3:#4e9e12;--skg:rgba(150,230,80,.5)}
   .skillpop.fx-bleed{--fxc:#dd2233;--sk1:#ffd8d8;--sk2:#e84a58;--sk3:#8e0f1e;--skg:rgba(230,60,70,.5)}
+  /* ---------- 回合过场横幅（前端自绘，2026-11-29）----------
+     引擎 lifebar 的回合宣告（YOU WIN/YOU LOSE/DRAW/Perfect，fight.def ai.win*/ai.lose* 组）
+     已整块禁用（过场期实机卡死，用户拍板绕开引擎渲染层）。回合 KO 后 combatfx.lua 报
+     TF_OVER:w=<胜方>,r=<回合号> → 这里自绘 WIN/LOSE/DRAW 横幅；下一回合开始
+     （TF_ROUND）或 2.6s 兜底收起。动画只用 opacity/transform（载入类动画红线）。 */
+  #rann{position:fixed;inset:0;z-index:46;display:none;align-items:center;justify-content:center;
+    pointer-events:none;text-align:center;perspective:600px}
+  #rann.on{display:flex}
+  #rann .rann-big{display:block;font-size:64px;line-height:1.15;font-weight:900;letter-spacing:.1em;
+    transform:rotate(-2.5deg) skewX(-5deg);
+    background:linear-gradient(178deg,var(--ra1,#fff6d8) 12%,var(--ra2,#ffc233) 46%,var(--ra3,#ff8a00) 86%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:2.5px rgba(28,16,4,.9);paint-order:stroke fill;
+    filter:drop-shadow(0 0 14px var(--rag,rgba(255,194,51,.5))) drop-shadow(0 0 34px var(--rag,rgba(255,194,51,.5))) drop-shadow(0 5px 2px rgba(0,0,0,.72));
+    animation:rannbig .42s cubic-bezier(.2,1.6,.4,1) both}
+  #rann .rann-sub{display:block;margin-top:8px;font-size:14px;font-weight:700;color:#f2e6d4;letter-spacing:.14em;
+    text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.6);animation:ranntxt .5s .08s ease-out both}
+  #rann.lose{--ra1:#ffd8d8;--ra2:#e84a58;--ra3:#8e0f1e;--rag:rgba(230,60,70,.5)}
+  #rann.draw{--ra1:#e8f0ff;--ra2:#b7c6dc;--ra3:#5d7290;--rag:rgba(183,198,220,.4)}
+  #rann.hide{animation:raout .3s ease-in forwards}
+  @keyframes rannbig{0%{transform:rotate(-2.5deg) skewX(-5deg) scale(2.1);opacity:0}
+    60%{transform:rotate(-2.5deg) skewX(-5deg) scale(.94);opacity:1}
+    100%{transform:rotate(-2.5deg) skewX(-5deg) scale(1);opacity:1}}
+  @keyframes ranntxt{0%{transform:translateY(14px);opacity:0}100%{transform:translateY(0);opacity:1}}
+  @keyframes raout{to{opacity:0;transform:translateY(-18px)}}
   /* 属性爆发特效（#skfx 全屏 Canvas 粒子层：光带/法阵/火焰/落雷/暗涡，见 skillFx） */
   #skfx{position:fixed;inset:0;z-index:45;pointer-events:none;display:none}
   #skfx.on{display:block}
@@ -1201,6 +1226,7 @@
 <div id="hud"><b>P1</b> ←↑↓→ 移动 · <b>Z</b> 轻拳 · <b>X</b> 中拳 · <b>C</b> 重拳 · <b>A/S/D</b> 组合 · <b>Enter</b> 确认</div>
 <div id="facebar"></div>
 <div id="speech"></div>
+<div id="rann"><div><span class="rann-big" id="rann-big"></span><span class="rann-sub" id="rann-sub"></span></div></div>
 <div id="tools">
   <button id="btn-menu">菜 单</button>
   <button id="btn-change">换人重打</button>
@@ -6044,7 +6070,46 @@
   }
   // TF_OVER：引擎在回合结束（胜负定格）时报一次，早于 tf-result 落盘/轮询。
   // 先摘浮动头像 —— 用户要求「打完一局胜利或失败就不要显示这些浮动头像」。
-  function onTfOver() { settleCleanup(false); }
+  // 2026-11-29 前端自绘回合过场：引擎 lifebar 宣告（YOU WIN/LOSE）已在 fight.def
+  // 禁用（过场期实机卡死），combatfx.lua 报 TF_OVER:w=<1 我方|2 对方|0 平>,r=<回合号>，
+  // 这里画 WIN/LOSE/DRAW 横幅（比分自计分）；TF_ROUND（下一回合开始）或 2.6s 兜底收起。
+  let rannScore = { 1: 0, 2: 0 };
+  let rannT = 0;
+  const rannEl = document.getElementById('rann');
+  function hideRoundAnnounce() {
+    clearTimeout(rannT);
+    if (!rannEl.classList.contains('on')) return;
+    rannEl.classList.add('hide');
+    setTimeout(() => rannEl.classList.remove('on', 'hide'), 300);
+  }
+  function onTfOver(payload) {
+    settleCleanup(false);
+    // 最后一回合紧接着有 showResult 结算条（z-index 更高），横幅只在未结算时挂
+    if (matchSettled) return;
+    const w = Number((/w=(-?\d+)/.exec(String(payload)) || [])[1] || 0);
+    const r = Number((/r=(-?\d+)/.exec(String(payload)) || [])[1] || 0);
+    if (w === 1) rannScore[1] += 1;
+    else if (w === 2) rannScore[2] += 1;
+    document.getElementById('rann-big').textContent = w === 1 ? 'WIN' : w === 2 ? 'LOSE' : 'DRAW';
+    document.getElementById('rann-sub').textContent = (r ? '回合 ' + r + ' · ' : '') + rannScore[1] + ' : ' + rannScore[2];
+    rannEl.classList.remove('lose', 'draw');
+    if (w === 2) rannEl.classList.add('lose');
+    else if (w === 0) rannEl.classList.add('draw');
+    rannEl.classList.remove('hide');
+    rannEl.classList.add('on');
+    clearTimeout(rannT);
+    rannT = setTimeout(hideRoundAnnounce, 2600); // TF_ROUND 丢失时兜底收起
+    window.__tfOverN = (window.__tfOverN || 0) + 1;      // 探针观测点
+    window.__tfOverLast = { w, r, at: Date.now() };
+  }
+  // TF_ROUND：combatfx.lua 在新回合开始（rs 回到 1~2）时报 → 收上一回合的过场横幅。
+  // turns 中间回合 KO 曾走 settleCleanup 摘掉悬浮头像（headNodes 清空后
+  // layoutHeadAvatars 只更新不重建）→ 新回合在这里重建，否则后续回合头像永久消失。
+  function onTfRound() {
+    hideRoundAnnounce();
+    try { renderHeadAvatars(); } catch { /* 重建失败不影响战斗 */ }
+    window.__tfRoundN = (window.__tfRoundN || 0) + 1;    // 探针观测点
+  }
   function onMatchResult(winner) {
     if (matchSettled) return;
     matchSettled = true;
@@ -6141,6 +6206,8 @@
         if (o !== -1) onTfOver(line.slice(o + 8).trim());
         const f = line.indexOf('TF_FIGHT:');
         if (f !== -1) onTfFight(line.slice(f + 8).trim());
+        const rd = line.indexOf('TF_ROUND:');
+        if (rd !== -1) onTfRound();
       } catch { /* 信号解析失败不影响游戏 */ }
       return orig(...args);
     };
@@ -6586,6 +6653,8 @@
     matchSettled = false;
     settleCleanupDone = false;   // 每局重置：上一局的「已摘头像」不能挡这一局的结算收尾
     window.__tfSettleCleanup = 0;
+    rannScore = { 1: 0, 2: 0 };  // 回合比分每局重置
+    hideRoundAnnounce();         // 上一局残留的过场横幅清掉
     dummy.mode = 'idle';
     const aiVal = MODE === 'practice' ? 0 : (MODE === 'survival' ? survAiNow() : curAI);
     startEngine(rs.p1, MODE === 'practice' ? rs.p2 : rs.p2, aiVal).catch(fail);

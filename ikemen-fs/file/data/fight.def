@@ -3007,188 +3007,188 @@ over.time = 300            ;Time to wait before round ends
 
 ; Win text
 win.time = 60              ;Time to wait before showing win/draw message
-p1.win.offset = 80, 705 
-p1.win.bg1.anim = 580
-p1.win.bg1.offset = 540, 610
-p1.win.bg0.anim = 586
-p1.win.bg0.offset = 640, 690
-p1.win.font = 1,0,1
-p1.win.text = "%s"
-p1.win.displaytime = 180
-p1.win.snd     = 2,3
-
-p2.win.offset = 1200, 705 
-p2.win.bg1.anim = 581
-p2.win.bg1.offset = 740, 610
-p2.win.bg0.anim = 586
-p2.win.bg0.offset = 640, 690
-p2.win.font = 1,0,-1
-p2.win.text = "%s"
-p2.win.displaytime = 180
-p2.win.snd     = 2,3
-
-; 2-player win text
-p1.win2.offset = 80, 705 
-p1.win2.bg1.anim = 580
-p1.win2.bg1.offset = 540, 610
-p1.win2.bg0.anim = 586
-p1.win2.bg0.offset = 640, 690
-p1.win2.font = 1,0,1
-p1.win2.text = "%s and %s"
-p1.win2.displaytime = 180
-p1.win2.snd     = 2,3
-
-p2.win2.offset = 1200, 705 
-p2.win2.bg1.anim = 581
-p2.win2.bg1.offset = 740, 610
-p2.win2.bg0.anim = 586
-p2.win2.bg0.offset = 640, 690
-p2.win2.font = 1,0,-1
-p2.win2.text = "%s and %s"
-p2.win2.displaytime = 180
-p2.win2.snd     = 2,3
-
-; 3-player win text
-p1.win3.offset = 80, 705 
-p1.win3.bg1.anim = 580
-p1.win3.bg1.offset = 540, 610
-p1.win3.bg0.anim = 586
-p1.win3.bg0.offset = 640, 690
-p1.win3.font = 1,0,1
-p1.win3.text = "Team %s"
-p1.win3.displaytime = 180
-p1.win3.snd     = 2,3
-
-p2.win3.offset = 1200, 705 
-p2.win3.bg1.anim = 581
-p2.win3.bg1.offset = 740, 610
-p2.win3.bg0.anim = 586
-p2.win3.bg0.offset = 640, 690
-p2.win3.font = 1,0,-1
-p2.win3.text = "Team %s"
-p2.win3.displaytime = 180
-p2.win3.snd     = 2,3
-
-; 4-player win text
-p1.win4.offset = 80, 705 
-p1.win4.bg1.anim = 580
-p1.win4.bg1.offset = 540, 610
-p1.win4.bg0.anim = 586
-p1.win4.bg0.offset = 640, 690
-p1.win4.font = 1,0,1
-p1.win4.text = "Team %s"
-p1.win4.displaytime = 180
-p1.win4.snd     = 2,3
-
-p2.win4.offset = 1200, 705 
-p2.win4.bg1.anim = 581
-p2.win4.bg1.offset = 740, 610
-p2.win4.bg0.anim = 586
-p2.win4.bg0.offset = 640, 690
-p2.win4.font = 1,0,-1
-p2.win4.text = "Team %s"
-p2.win4.displaytime = 180
-p2.win4.snd     = 2,3
-
-; AI Win
-ai.win.displaytime = 170
-ai.win.offset = 640, 610
-ai.win.font = 4,0
-ai.win.scale = 1, 1
-ai.win.anim = 583
-ai.win.snd     = 2,4
-
-ai.win2.displaytime = 170
-ai.win2.offset = 640, 610
-ai.win2.font = 4,0
-ai.win2.scale = 1, 1
-ai.win2.anim = 583
-ai.win2.snd     = 2,4
-
-ai.win3.displaytime = 170
-ai.win3.offset = 640, 610
-ai.win3.font = 4,0
-ai.win3.scale = 1, 1
-ai.win3.anim = 583
-ai.win3.snd     = 2,4
-
-ai.win4.displaytime = 170
-ai.win4.offset = 640, 610
-ai.win4.font = 4,0
-ai.win4.scale = 1, 1
-ai.win4.anim = 583
-ai.win4.snd     = 2,4
-
-; AI Lose
-ai.lose.displaytime = 170
-ai.lose.offset = 640, 610
-ai.lose.font = 4,0
-ai.lose.scale = 1, 1
-ai.lose.anim = 582
-ai.lose.snd     = 2,3
-
-ai.lose2.displaytime = 170
-ai.lose2.offset = 640, 610
-ai.lose2.font = 4,0
-ai.lose2.scale = 1, 1
-ai.lose2.anim = 582
-ai.lose2.snd     = 2,3
-
-ai.lose3.displaytime = 170
-ai.lose3.offset = 640, 610
-ai.lose3.font = 4,0
-ai.lose3.scale = 1, 1
-ai.lose3.anim = 582
-ai.lose3.snd     = 2,3
-
-ai.lose4.displaytime = 170
-ai.lose4.offset = 640, 610
-ai.lose4.font = 4,0
-ai.lose4.scale = 1, 1
-ai.lose4.anim = 582
-ai.lose4.snd     = 2,3
-
-; Draw text
-draw.offset  = 640, 400
-draw.anim = 544
-draw.bg0.anim = 545
-draw.bg0.offset  = 640, 400
-draw.bg1.anim = 546
-draw.bg1.offset  = 640, 400
-draw.displaytime = 80
-draw.snd     = 2,5
-; Perfect text
-p1.perfect.pos = 640, 380
-p1.perfect.bg.anim = 550
-p1.perfect.bg.layerno = 1
-p1.perfect.time = 86
-p1.perfect.displaytime = 125
-p1.perfect.snd = 2, 6
-p1.perfect.sndtime = 125
-
-p2.perfect.pos = 640, 380
-p2.perfect.bg.anim = 550
-p2.perfect.bg.layerno = 1
-p2.perfect.time = 86
-p2.perfect.displaytime = 125
-p2.perfect.snd = 2, 6
-p2.perfect.sndtime = 125
-
-p1.clutch.pos = 640, 380
-p1.clutch.bg.anim = 551
-p1.clutch.bg.layerno = 1
-p1.clutch.time = 125
-p1.clutch.displaytime = 110
-p1.clutch.snd = 2, 7
-p1.clutch.sndtime = 125
-
-p2.clutch.pos = 640, 380
-p2.clutch.bg.anim = 551
-p2.clutch.bg.layerno = 1
-p2.clutch.time = 125
-p2.clutch.displaytime = 110
-p2.clutch.snd = 2, 7
-p2.clutch.sndtime = 125
+; p1.win.offset = 80, 705 
+; p1.win.bg1.anim = 580
+; p1.win.bg1.offset = 540, 610
+; p1.win.bg0.anim = 586
+; p1.win.bg0.offset = 640, 690
+; p1.win.font = 1,0,1
+; p1.win.text = "%s"
+; p1.win.displaytime = 180
+; p1.win.snd     = 2,3
+;
+; p2.win.offset = 1200, 705 
+; p2.win.bg1.anim = 581
+; p2.win.bg1.offset = 740, 610
+; p2.win.bg0.anim = 586
+; p2.win.bg0.offset = 640, 690
+; p2.win.font = 1,0,-1
+; p2.win.text = "%s"
+; p2.win.displaytime = 180
+; p2.win.snd     = 2,3
+;
+; ; 2-player win text
+; p1.win2.offset = 80, 705 
+; p1.win2.bg1.anim = 580
+; p1.win2.bg1.offset = 540, 610
+; p1.win2.bg0.anim = 586
+; p1.win2.bg0.offset = 640, 690
+; p1.win2.font = 1,0,1
+; p1.win2.text = "%s and %s"
+; p1.win2.displaytime = 180
+; p1.win2.snd     = 2,3
+;
+; p2.win2.offset = 1200, 705 
+; p2.win2.bg1.anim = 581
+; p2.win2.bg1.offset = 740, 610
+; p2.win2.bg0.anim = 586
+; p2.win2.bg0.offset = 640, 690
+; p2.win2.font = 1,0,-1
+; p2.win2.text = "%s and %s"
+; p2.win2.displaytime = 180
+; p2.win2.snd     = 2,3
+;
+; ; 3-player win text
+; p1.win3.offset = 80, 705 
+; p1.win3.bg1.anim = 580
+; p1.win3.bg1.offset = 540, 610
+; p1.win3.bg0.anim = 586
+; p1.win3.bg0.offset = 640, 690
+; p1.win3.font = 1,0,1
+; p1.win3.text = "Team %s"
+; p1.win3.displaytime = 180
+; p1.win3.snd     = 2,3
+;
+; p2.win3.offset = 1200, 705 
+; p2.win3.bg1.anim = 581
+; p2.win3.bg1.offset = 740, 610
+; p2.win3.bg0.anim = 586
+; p2.win3.bg0.offset = 640, 690
+; p2.win3.font = 1,0,-1
+; p2.win3.text = "Team %s"
+; p2.win3.displaytime = 180
+; p2.win3.snd     = 2,3
+;
+; ; 4-player win text
+; p1.win4.offset = 80, 705 
+; p1.win4.bg1.anim = 580
+; p1.win4.bg1.offset = 540, 610
+; p1.win4.bg0.anim = 586
+; p1.win4.bg0.offset = 640, 690
+; p1.win4.font = 1,0,1
+; p1.win4.text = "Team %s"
+; p1.win4.displaytime = 180
+; p1.win4.snd     = 2,3
+;
+; p2.win4.offset = 1200, 705 
+; p2.win4.bg1.anim = 581
+; p2.win4.bg1.offset = 740, 610
+; p2.win4.bg0.anim = 586
+; p2.win4.bg0.offset = 640, 690
+; p2.win4.font = 1,0,-1
+; p2.win4.text = "Team %s"
+; p2.win4.displaytime = 180
+; p2.win4.snd     = 2,3
+;
+; ; AI Win
+; ai.win.displaytime = 170
+; ai.win.offset = 640, 610
+; ai.win.font = 4,0
+; ai.win.scale = 1, 1
+; ai.win.anim = 583
+; ai.win.snd     = 2,4
+;
+; ai.win2.displaytime = 170
+; ai.win2.offset = 640, 610
+; ai.win2.font = 4,0
+; ai.win2.scale = 1, 1
+; ai.win2.anim = 583
+; ai.win2.snd     = 2,4
+;
+; ai.win3.displaytime = 170
+; ai.win3.offset = 640, 610
+; ai.win3.font = 4,0
+; ai.win3.scale = 1, 1
+; ai.win3.anim = 583
+; ai.win3.snd     = 2,4
+;
+; ai.win4.displaytime = 170
+; ai.win4.offset = 640, 610
+; ai.win4.font = 4,0
+; ai.win4.scale = 1, 1
+; ai.win4.anim = 583
+; ai.win4.snd     = 2,4
+;
+; ; AI Lose
+; ai.lose.displaytime = 170
+; ai.lose.offset = 640, 610
+; ai.lose.font = 4,0
+; ai.lose.scale = 1, 1
+; ai.lose.anim = 582
+; ai.lose.snd     = 2,3
+;
+; ai.lose2.displaytime = 170
+; ai.lose2.offset = 640, 610
+; ai.lose2.font = 4,0
+; ai.lose2.scale = 1, 1
+; ai.lose2.anim = 582
+; ai.lose2.snd     = 2,3
+;
+; ai.lose3.displaytime = 170
+; ai.lose3.offset = 640, 610
+; ai.lose3.font = 4,0
+; ai.lose3.scale = 1, 1
+; ai.lose3.anim = 582
+; ai.lose3.snd     = 2,3
+;
+; ai.lose4.displaytime = 170
+; ai.lose4.offset = 640, 610
+; ai.lose4.font = 4,0
+; ai.lose4.scale = 1, 1
+; ai.lose4.anim = 582
+; ai.lose4.snd     = 2,3
+;
+; ; Draw text
+; draw.offset  = 640, 400
+; draw.anim = 544
+; draw.bg0.anim = 545
+; draw.bg0.offset  = 640, 400
+; draw.bg1.anim = 546
+; draw.bg1.offset  = 640, 400
+; draw.displaytime = 80
+; draw.snd     = 2,5
+; ; Perfect text
+; p1.perfect.pos = 640, 380
+; p1.perfect.bg.anim = 550
+; p1.perfect.bg.layerno = 1
+; p1.perfect.time = 86
+; p1.perfect.displaytime = 125
+; p1.perfect.snd = 2, 6
+; p1.perfect.sndtime = 125
+;
+; p2.perfect.pos = 640, 380
+; p2.perfect.bg.anim = 550
+; p2.perfect.bg.layerno = 1
+; p2.perfect.time = 86
+; p2.perfect.displaytime = 125
+; p2.perfect.snd = 2, 6
+; p2.perfect.sndtime = 125
+;
+; p1.clutch.pos = 640, 380
+; p1.clutch.bg.anim = 551
+; p1.clutch.bg.layerno = 1
+; p1.clutch.time = 125
+; p1.clutch.displaytime = 110
+; p1.clutch.snd = 2, 7
+; p1.clutch.sndtime = 125
+;
+; p2.clutch.pos = 640, 380
+; p2.clutch.bg.anim = 551
+; p2.clutch.bg.layerno = 1
+; p2.clutch.time = 125
+; p2.clutch.displaytime = 110
+; p2.clutch.snd = 2, 7
+; p2.clutch.sndtime = 125
 
 ; Fade
 fadein.time = 30           ;round start fade time (default: 30)
