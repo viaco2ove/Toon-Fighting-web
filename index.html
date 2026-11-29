@@ -4005,9 +4005,9 @@
     if (CONN.sessionId && q.get('conn') === '1') { p.set('conn', '1'); p.set('session', CONN.sessionId); }
     location.href = location.pathname + '?' + p.toString();
   }
-  // 进度条位置：贴在页脚条正上方，间距 8px。
+  // 进度条位置：贴在页脚条正上方（2026-11-30 压缩版：CSS 高 14px / z-index 19）。
   // 页脚在窄屏会 wrap 变高（namebar 占一行 + 难度/开始占一行），
-  // 所以按它的实际 rect 算，不能写死 bottom。
+  // 所以按它的实际 rect 算，不能写死 bottom。gap 收到 2px 少占面积。
   function layoutSurvBar() {
     const bar = document.getElementById('survbar');
     const foot = document.querySelector('#select .foot');
@@ -4015,11 +4015,10 @@
     if (!bar || !foot || !box) return;
     const fr = foot.getBoundingClientRect();
     const br = box.getBoundingClientRect();
-    const gap = 8;
-    const h = bar.offsetHeight || 52;
+    const gap = 2;
     // 进度条底边：贴在页脚顶边上方 gap（页脚在窄屏会 wrap 变高，不能写死 bottom）
-    bar.style.bottom = Math.max(6, Math.round(br.bottom - fr.top + gap)) + 'px';
-    // 名单区（.stage）底边抬高到进度条上方，别被压住。
+    bar.style.bottom = Math.max(2, Math.round(br.bottom - fr.top + gap)) + 'px';
+    // 名单区（.stage）底边抬到进度条上方 —— 条只有 14px 高，按实际顶边让位即可。
     // ⚠️ 基准值必须来自「清掉内联后的计算样式」—— 媒体查询给的 bottom 各断点不同，
     // 直接读已抬高过的值会自锁（第二遍判定不需要抬 → 复位 → 又压回去）。
     const stage = document.querySelector('#select .stage');
@@ -4028,7 +4027,7 @@
       stage.style.bottom = '';
       const base = parseFloat(getComputedStyle(stage).bottom) || 0;
       const barTop = bar.getBoundingClientRect().top;   // 实际顶边（视口坐标）
-      const need = br.bottom - barTop;                  // stage 的 bottom 至少这么大
+      const need = br.bottom - barTop + gap;            // stage 的 bottom 至少这么大（条高+gap）
       const want = Math.max(base, need);
       stage.style.bottom = want > base ? want + 'px' : (inline && parseFloat(inline) > base ? inline : '');
     }
