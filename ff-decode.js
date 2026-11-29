@@ -593,16 +593,54 @@ window.FFDecode = (function () {
         // st 文件 404/读不到时不算失败（hasRefs=false → 不过滤，全部展示）。
         const stFiles = [...new Set([...(meta.st || []), meta.stcommon].filter(Boolean))];
         const wired = new Set();
+        const stTexts = [];   // 顺手留存 st 全文：下面按 Statedef 块抽 damage/poweradd
         let hasRefs = false;
         await Promise.all(stFiles.map(async (f) => {
           try {
             const t = await fetchLatin(base + enc(f));
             hasRefs = true;
+            stTexts.push(t);
             const re = /command\s*=\s*"([^"]+)"/gi;
             let m;
             while ((m = re.exec(t))) wired.add(m[1].trim().toLowerCase());
           } catch (e) { /* 该 st 文件不存在 */ }
         }));
+        // 指令 → 状态块元数据（伤害/气槽）：命中 trigger command="名字" 的 Statedef 块里抽
+        // damage=（HitDef 伤害，多命中取最大——多段招逐块累加口径太复杂，给个代表值）
+        // poweradd=（正加气/负耗气）与 trigger 的 power>=N（超必杀耗气门槛）。
+        const cmdMeta = {};
+        for (const t of stTexts) {
+          const blocks = t.split(/^\s*\[Statedef\s+/im).slice(1);
+          for (const b of blocks) {
+            const cm = /command\s*=\s*"([^"]+)"/gi;
+            let mm;
+            const hit = new Set();
+            while ((mm = cm.exec(b))) hit.add(mm[1].trim().toLowerCase());
+            if (!hit.size) continue;
+            const dmgRe = /^\s*damage\s*=\s*(-?\d+)/gim;
+            let best = null;
+            let d;
+            while ((d = dmgRe.exec(b))) {
+              const v = Number(d[1]);
+              if (v > 0 && (best === null || v > best)) best = v;
+            }
+            const pa = /^\s*poweradd\s*=\s*(-?\d+)/im.exec(b);
+            const pw = /^\s*power\s*(?:>=|>|=)\s*(\d+)/im.exec(b);
+            for (const name of hit) {
+              const cur = (cmdMeta[name] = cmdMeta[name] || {});
+              if (best !== null && (cur.damage === undefined || best > cur.damage)) cur.damage = best;
+              if (pa && cur.poweradd === undefined) cur.poweradd = Number(pa[1]);
+              if (pw && cur.powerNeed === undefined) cur.powerNeed = Number(pw[1]);
+            }
+          }
+        }
+        // wired 口径（2026-11-29 实测定案）：搓招触发有两条路——
+        // ① 角色 st 状态机的 command="名字" 引用；
+        // ② **引擎内置触发**：cmd 里「多 token 且带按钮」的搓招序列指令由引擎自动响应
+        //    （LinYuKFM 实测：~D,DF,F,a 稳定出招伤害 120×2，而其 st 无任何 raijin 引用；
+        //    98Ryo 是 Ehnyd AI 改包，必杀 trigger 缺失，靠引擎内置触发搓招）。
+        // 单 token 裸键不算——实测裸按 a 键 0 伤害（该包无裸键攻击，攻击全靠搓招/技能条）。
+        const isCmdWired = (c) => /[abcxyz]/i.test(c.command) && c.command.split(',').filter(Boolean).length >= 2;
         const seen = new Set();
         const moves = [];
         const allMoves = [];   // 全量（不过滤 st 引用）——菜单「角色招式」用，wired 标记接线状态
@@ -610,10 +648,14 @@ window.FFDecode = (function () {
           const lk = c.name.toLowerCase();
           if (seen.has(lk)) continue;                       // 同名指令（x/y 两个版本）只留第一个
           seen.add(lk);
-          const wired = wired.has(lk);
-          allMoves.push({ name: c.name, cmd: c.tokens, wired });
+          const isWired = wired.has(lk) || isCmdWired(c);
+          const meta2 = cmdMeta[lk] || {};
+          allMoves.push({
+            name: c.name, cmd: c.tokens, wired: isWired,
+            damage: meta2.damage, poweradd: meta2.poweradd, powerNeed: meta2.powerNeed,
+          });
           if (!c.btns.size) continue;                       // 纯方向/时间指令，技能条没意义
-          if (hasRefs && !wired) continue;                  // 没被任何状态引用 → 按了也白发
+          if (hasRefs && !isWired) continue;                // 没被任何状态引用 → 按了也白发
           moves.push({ name: c.name, cmd: c.tokens });
         }
         return { ok: moves.length > 0, cmdFile: meta.cmd, total: all.length, wiredCount: wired.size, hasRefs, moves, allMoves };

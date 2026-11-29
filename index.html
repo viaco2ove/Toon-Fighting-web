@@ -575,9 +575,23 @@
   #bmenu h2{margin:0 0 4px;font-size:18px;font-weight:900;letter-spacing:.08em}
   #bmenu .sub{font-size:12px;color:var(--dim);margin-bottom:12px}
   .moverow{display:flex;justify-content:space-between;align-items:center;gap:10px;
-    padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#0d1017;margin-bottom:6px}
+    flex-wrap:wrap;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#0d1017;margin-bottom:6px}
   .moverow span{font-size:13px;color:#c3ccd9}
   .moverow .keys{font-family:Consolas,monospace;font-size:12px;color:var(--gold)}
+  /* 未接线指令（cmd 有定义但 st 状态机没引用）：灰显 + 「未接线」小标 */
+  .moverow.unwired{opacity:.55}
+  .moverow .unwired-tag{font-style:normal;font-size:10px;color:#7d8797;border:1px solid var(--line);
+    border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+  .moverow .mv-note{flex-basis:100%;font-size:11px;color:#8f9aab;margin-top:2px}
+  .moverow .mv-en{font-style:normal;font-size:10px;color:#7d8797;margin-left:6px}
+  /* 招式表 5 标签页（KOF 招式表习惯：普通/特殊/必杀/超必杀/投技防御） */
+  .bm-tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+  .bm-tabs button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;padding:6px 12px;
+    border-radius:6px;border:1px solid var(--line);background:#121722;color:#aeb9c9}
+  .bm-tabs button b{margin-left:5px;font-size:11px;opacity:.85;font-weight:700}
+  .bm-tabs button.on{background:linear-gradient(180deg,#ffe08a,#e2a308);color:#241a06;border-color:transparent}
+  .bm-tabs button:disabled{opacity:.35;cursor:default}
+  .bm-ai-note{font-size:11px;color:#7d8797;margin-bottom:8px}
   #bmenu .stfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
   #bmenu .stfoot button{cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:8px 18px;
     border-radius:7px;border:1px solid var(--line);background:#121722;color:var(--txt)}
@@ -4666,6 +4680,9 @@
   const MOVES_CACHE = new Map();
   // 全量指令缓存（不过滤 st 引用，含 wired 标记）：charId → 数组；菜单「角色招式」专用
   const ALL_MOVES_CACHE = new Map();
+  // 人工覆写层：资产集 combat-move-list/<id>.json（分析模式产出）的 moves[].cat/note
+  // 优先于分类启发式；charId → {moves:[...]} 或 null（无覆写文件）
+  const MOVE_OVERRIDE_CACHE = new Map();
   async function preloadMoves(id) {
     if (!id || MOVES_CACHE.has(id)) return;
     // ?auto=1 直启会在 loadPacks 完成前跑到这里：没有资产集上下文就解析必然失败，
@@ -4683,8 +4700,15 @@
     const ok = m && m.ok && m.moves.length;
     MOVES_CACHE.set(id, ok ? m.moves.map((c) => ({ name: c.name, cmd: c.cmd })) : []);
     ALL_MOVES_CACHE.set(id, (m && (m.allMoves || m.moves) && (m.allMoves || m.moves).length)
-      ? (m.allMoves || m.moves).map((c) => ({ name: c.name, cmd: c.cmd, wired: !!c.wired }))
+      ? (m.allMoves || m.moves).map((c) => ({ name: c.name, cmd: c.cmd, wired: !!c.wired,
+          damage: c.damage, poweradd: c.poweradd, powerNeed: c.powerNeed }))
       : []);
+    // 人工覆写层：combat-move-list/<id>.json 的 moves[].cat/note 优先于启发式（404 静默）
+    try {
+      const oj = await window.FFDecode.fetchPackText((PACKS.cur && PACKS.cur.dir) || '', 'combat-move-list/' + id + '.json');
+      const parsed = JSON.parse(oj);
+      MOVE_OVERRIDE_CACHE.set(id, parsed && Array.isArray(parsed.moves) ? parsed : null);
+    } catch (e) { MOVE_OVERRIDE_CACHE.set(id, null); }
     renderSkills();
   }
   // 泛技能：char.json genericSkills（资产侧生成，模仿 field-survival 的 文字+参数+特效 数据条目）
@@ -5780,25 +5804,102 @@
   // 菜单「当前角色招式」：只显示角色资产 .cmd 原生的搓招指令
   //（FFDecode.loadCommands 提取 + st 引用过滤——按了也白发的指令不显示）。
   // 泛技能（genericSkills）是技能条按钮的功能位，不进这个列表（2026-11-29 用户要求）。
-  const CMD_BTN = { a: '轻拳', b: '中拳', c: '重拳', x: '攻击X', y: '攻击Y', z: '攻击Z' };
+  const CMD_BTN = { a: '轻拳', b: '中拳', c: '重拳', x: '攻击X', y: '攻击Y', z: '攻击Z', s: 'START' };
   const CMD_DIR = { D: '↓', DB: '↙', B: '←', F: '→', U: '↑', UB: '↖', UF: '↗' };
+  // MUGEN cmd 语义（大小写敏感）：大写=方向、小写=按钮；修饰前缀 ~=松开 / /=按住
+  // $=仅正方向(不含斜向) > =缓冲；「Ns」=保持 N 帧（带数字才是蓄力时长，裸 s 是 START 键）
   function cmdLabel(tokens) {
     return (tokens || []).map((t) => {
       const raw = String(t).trim();
-      let s = raw.startsWith('~') ? raw.slice(1) : raw;
-      const hold = s !== raw;               // ~ 前缀 = 按住后松开（蓄力）
-      const charge = /^(\d*)s$/i.exec(s);   // ~Ns = 蓄 N 秒/帧
-      if (charge) return '蓄' + (charge[1] || '') + '帧';
-      const dir = CMD_DIR[s.toUpperCase()];
-      if (dir) return (hold ? '按住' : '') + dir;
-      if (/^[abcxyz]$/i.test(s)) return (hold ? '松开' : '') + (CMD_BTN[s.toLowerCase()] || s);
+      let pre = '';
+      let s = raw;
+      while (s.length && /^[~/$>]/.test(s[0])) {
+        if (s[0] === '~') pre += '松开';
+        else if (s[0] === '/') pre += '按住';
+        else if (s[0] === '$') pre += '仅正';
+        else if (s[0] === '>') pre += '缓冲';
+        s = s.slice(1);
+      }
+      const charge = /^(\d+)s$/i.exec(s);
+      if (charge) return pre + '蓄' + charge[1] + '帧';
+      const up = s.toUpperCase();
+      if (CMD_DIR[up] && !/^[abcxyz]$/.test(s)) return pre + CMD_DIR[up];   // 方向（小写 b 是按钮不是 Back）
+      if (/^[abcxyzs]$/.test(s)) return pre + (CMD_BTN[s] || s);
       return raw;                            // 未知 token 原样保留
     }).join(' ');
+  }
+  // 招式分类（KOF 招式表习惯，5 标签页）：启发式按指令形态 + 名字线索；
+  // 资产集 combat-move-list/<id>.json 的人工字段（cat/note）优先于启发式。
+  const MOVE_TABS = [
+    { k: 'normal', label: '普通技' },     // 站/蹲/跳拳脚、远近立
+    { k: 'special', label: '特殊技' },    // 斜向/双击方向派生、突进疾退
+    { k: 'command', label: '必杀技' },    // 摇招（↓↘→·A）/蓄力
+    { k: 'super', label: '超必杀' },      // 多重摇招、同按终结、耗气
+    { k: 'throw', label: '投技·防御' },   // 近身投、受身、保持/防御
+  ];
+  let bmenuMovesTab = 'command';   // 默认落在必杀技（玩家最常查的）
+  function classifyMove(m) {
+    const n = String(m.name || '').toLowerCase();
+    if (/^ai\d+$/.test(n)) return 'ai';                                  // 野 AI 指令不进任何页
+    const toks = (m.cmd || []).map((t) => String(t).trim());
+    const core = toks.map((t) => t.replace(/^[~/$>]+/, '').replace(/^\d+s$/i, ''));
+    const isDir = (t) => /^(D|DB|B|F|U|UB|UF)$/.test(t) && t === t.toUpperCase();
+    const isBtn = (t) => /^[abcxyz]$/.test(t) && t === t.toLowerCase();
+    const dirCount = core.filter(isDir).length;
+    const btnCount = core.filter(isBtn).length;
+    const plusCount = core.filter((t) => /^[abcxyz]\+[abcxyz]$/i.test(t)).length;
+    const charge = toks.some((t) => /^~\d+/.test(t.trim()) || /^\/\$/i.test(t.trim()));   // ~后带数字=蓄力帧数（如 ~30$DB）
+    // 保持类（/$ 开头）与受身/防御名先判——它们虽带「按住」语义但不是搓招
+    if (/^\/\$/i.test((toks[0] || '').trim()) || /^(hold|jump|recovery|back)/.test(n)) return 'throw';
+    if (plusCount && toks.length >= 5) return 'super';                   // 同按 + 长序列 = 超必杀
+    if (dirCount >= 4) return 'super';                                    // 多重摇招
+    if (/(^|_)(dm|super|hyper|max)|潜在|超必/i.test(n)) return 'super';
+    if (charge || (dirCount >= 2 && btnCount >= 1)) return 'command';    // 摇招/蓄力 = 必杀技
+    if (plusCount) return 'throw';                                        // 同按（近身投/受身）
+    const diag = core.some((t) => /^(DB|DF|UB|UF)$/.test(t));
+    if ((diag && btnCount >= 1) || (dirCount >= 2 && btnCount === 0)) return 'special';  // 斜向派生 / FF·BB 突进
+    return 'normal';                                                      // 裸按钮、正方向+按钮
+  }
+  // 指令名 → 中文：内置词根表（KOF 98 通行译名，只收录确定度高的；名字去掉按钮后缀后匹配）。
+  // 优先级：清单文件 name_cn > 泛技能中文名（cmd 序列相同借名）> 内置表 > 原名（副标保留）。
+  const MOVE_NAME_CN = {
+    kohou: '虎炮', koou: '虎煌拳', raijin: '雷神拳', zanretsu: '暂烈拳', zannretu: '暂烈拳',
+    hien: '飞燕疾脚', ryuuko: '龙虎乱舞', tenti: '天地霸凰拳',
+    haou: '霸王翔吼拳', hauo: '霸王翔吼拳',
+  };
+  const MOVE_SUFFIX_CN = { x: '攻X', y: '攻Y', a: '轻拳', b: '中拳', c: '重拳', z: '攻Z' };
+  function moveCnName(id, m) {
+    const ov = MOVE_OVERRIDE_CACHE.get(id);
+    const entry = ov && Array.isArray(ov.moves) && ov.moves.find((x) => x.name === m.name);
+    if (entry && entry.name_cn) return entry.name_cn;
+    // 泛技能中文名：genericSkills.cmd 序列与指令相同 → 借名（用户在技能条上见过的名字）
+    const gs = (PACKS.charMeta && PACKS.charMeta[id] && PACKS.charMeta[id].genericSkills) || [];
+    const key = (arr) => arr.map((t) => String(t).toLowerCase().replace(/[~/$>]/g, '').replace(/\d+s$/i, '').trim()).join(',');
+    const mine = key(m.cmd || []);
+    for (const g of gs) {
+      const gt = String(g.cmd || '').split(/\s+/).filter(Boolean);
+      if (gt.length && key(gt) === mine) return g.name;
+    }
+    // 内置词根表：剥按钮后缀 → 精确/前缀匹配
+    const lc = String(m.name || '').toLowerCase();
+    const suf = /_(x|y|a|b|c|z|\d)$/.exec(lc);
+    const root = suf ? lc.slice(0, -suf[0].length) : lc;
+    let cnBase = MOVE_NAME_CN[root];
+    if (!cnBase) {
+      const k = Object.keys(MOVE_NAME_CN).find((k2) => root.startsWith(k2));
+      if (k) cnBase = MOVE_NAME_CN[k];
+    }
+    if (!cnBase) return null;
+    const tail = suf ? (MOVE_SUFFIX_CN[suf[1]] || '') : '';
+    return tail ? cnBase + '·' + tail : cnBase;
   }
   function renderMenuMoves(id) {
     const mv = document.getElementById('bm-moves');
     mv.innerHTML = '';
-    if (!MOVES_CACHE.has(id)) {
+    // 菜单显示**全量**指令（含未接线——2026-11-29 用户拍板），按 KOF 招式表分 5 标签页；
+    // 技能条按钮仍只上接线集。
+    const all = ALL_MOVES_CACHE.has(id) ? (ALL_MOVES_CACHE.get(id) || []) : null;
+    if (all === null) {
       // 还没装载（有泛技能的角色以前不触发 preloadMoves）：提示等待，装载完成后重渲染
       const row = document.createElement('div');
       row.className = 'moverow';
@@ -5806,21 +5907,68 @@
       mv.appendChild(row);
       return false;
     }
-    const list = MOVES_CACHE.get(id) || [];
+    const ov = MOVE_OVERRIDE_CACHE.get(id) || null;
+    const ovOf = (m) => (ov && Array.isArray(ov.moves) && ov.moves.find((x) => x.name === m.name)) || null;
+    // 分类
+    const byTab = {}; MOVE_TABS.forEach((t) => { byTab[t.k] = []; });
+    let aiCount = 0;
+    for (const m of all) {
+      const o = ovOf(m);
+      const key = (o && o.cat) || classifyMove(m);
+      if (key === 'ai' || !byTab[key]) { aiCount++; continue; }
+      m._tab = key;
+      byTab[key].push(m);
+    }
+    // wired 的排各页前面；同页内保持 cmd 原顺序
+    for (const t of MOVE_TABS) {
+      byTab[t.k] = byTab[t.k].filter((m) => m.wired).concat(byTab[t.k].filter((m) => !m.wired));
+    }
+    // 标签条（计数徽章；空页置灰不可点）
+    const tabs = document.createElement('div');
+    tabs.className = 'bm-tabs';
+    for (const t of MOVE_TABS) {
+      const b = document.createElement('button');
+      b.className = t.k === bmenuMovesTab && byTab[t.k].length ? 'on' : '';
+      b.innerHTML = esc(t.label) + '<b>' + byTab[t.k].length + '</b>';
+      if (!byTab[t.k].length) b.disabled = true;
+      b.addEventListener('click', () => { bmenuMovesTab = t.k; renderMenuMoves(id); });
+      tabs.appendChild(b);
+    }
+    mv.appendChild(tabs);
+    if (aiCount) {
+      const note = document.createElement('div');
+      note.className = 'bm-ai-note';
+      note.textContent = '另有 ' + aiCount + ' 条 AI 专用指令未列出（全量见资产集 combat-move-list 清单）';
+      mv.appendChild(note);
+    }
+    const list = byTab[bmenuMovesTab];
     if (!list.length) {
-      const row = document.createElement('div');
-      row.className = 'moverow';
-      row.innerHTML = '<span>角色资产里没有接进状态机的搓招指令（按了也白发的不显示）</span>';
-      mv.appendChild(row);
+      const empty = document.createElement('div');
+      empty.className = 'bm-ai-note';
+      empty.textContent = '该分类暂无指令';
+      mv.appendChild(empty);
       return true;
     }
-    for (const m of list) {
+    const addRow = (m) => {
+      const o = ovOf(m);
       const row = document.createElement('div');
-      row.className = 'moverow';
-      row.innerHTML = '<span>' + esc(m.name) + '</span>' +
-        '<span class="keys">' + esc(cmdLabel(m.cmd)) + '</span>';
+      row.className = 'moverow' + (m.wired ? '' : ' unwired');
+      const cn = moveCnName(id, m);
+      const nameHtml = cn
+        ? esc(cn) + ' <em class="mv-en">' + esc(m.name) + '</em>'
+        : esc(m.name);
+      const noteParts = [];
+      if (o && o.note) noteParts.push(esc(o.note));
+      if (m.damage) noteParts.push('伤害 ' + m.damage);
+      if (m.powerNeed) noteParts.push('耗气 ' + m.powerNeed);
+      else if (m.poweradd) noteParts.push('气 ' + (m.poweradd > 0 ? '+' + m.poweradd : m.poweradd));
+      if (!m.wired) noteParts.push('未接线（按了无反应）');
+      row.innerHTML = '<span>' + nameHtml + '</span>' +
+        '<span class="keys">' + esc(cmdLabel(m.cmd)) + '</span>' +
+        (noteParts.length ? '<div class="mv-note">' + noteParts.join(' · ') + '</div>' : '');
       mv.appendChild(row);
-    }
+    };
+    for (const m of list) addRow(m);
     return true;
   }
   function openBmenu() {
@@ -5830,7 +5978,7 @@
     document.getElementById('bm-practice').style.display = MODE === 'practice' ? '' : 'none';
     if (MODE === 'practice') renderDummyRows();
     if (!renderMenuMoves(id)) {
-      // 异步装载（MOVES_CACHE 没毒化的前提下只取一次），完成后若菜单还开着且还是同一角色就重渲染
+      // 异步装载（ALL_MOVES_CACHE 没毒化的前提下只取一次），完成后若菜单还开着且还是同一角色就重渲染
       preloadMoves(id).then(() => {
         if (bmenuEl.classList.contains('on') && (p1SlotChars()[0] || curP1) === id) renderMenuMoves(id);
       });
