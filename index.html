@@ -1710,6 +1710,8 @@
     try { return JSON.parse(localStorage.getItem(STORY_KEY) || 'null'); } catch { return null; }
   }
   const PACKS = { list: [], cur: null, mapping: null, roster: null, localChars: [], packChars: {}, packDefs: {}, charMeta: {}, pendingBind: null, bound: null, mounted: '', mount: null, selectDefInjected: false };
+  // 探针观测点（PACKS 是闭包变量，CDP 探针无法直接读）：当前包 dir / 空=未选中
+  window.__tfPackDir = () => (PACKS.cur && PACKS.cur.dir) || '';
 
   // 角色资产元信息（服务端从各角色包的 char.json 汇总）：
   //   { charId: { profession, roleType, keyframeMode, displayName, description } }
@@ -3756,14 +3758,24 @@
     }
     return Math.min(8, Number(q.get('ai') || curAI) + (Number(stage) - Number(q.get('stage') || 1)));
   }
-  function survAiNow() {
+  function survAiAt(stage) {
     const c = survCfg();
-    // 全局难度偏移（设置 → 战斗 → 游戏难度）：一般=±0，简单 -2 / 困难 +3 / 地狱 +5，
-    // 封顶 [1,8] —— 包自带的 survival.json 曲线（含 Boss 指定 AI）整体平移，
-    // 没配置的包以难度档为基数逐关递增（2026-11-29）
-    const shift = (settings.battle.difficulty || 3) - 3;
-    if (c && c.boss && c.boss.ai !== undefined) return Math.max(1, Math.min(8, Number(c.boss.ai) + shift));
-    return Math.max(1, Math.min(8, survAi(Number(q.get('stage') || 1), c ? c.aiCfg || {} : {}) + shift));
+    // 全局难度 → 生存模式转换（2026-11-29 用户设计，乘法系数取代旧加法平移）：
+    //   生存实际难度 = 生存原难度 × 困难系数
+    //   困难系数：简单 0.3 / 一般 0.5 / 困难 1（=包原始曲线）/ 地狱 1.5
+    // 包自带的 survival.json 曲线（含 Boss 指定 AI）按系数缩放；
+    // 没配置的包以 URL ai 为基数逐关递增再缩放（同公式）。
+    // ⚠️ 下限钳 1 不是 0：AI 等级 0 = 人类控制（简单×第1关 0.3 会取整成 0，对手变活靶子）。
+    // ⚠️ 续关链必须用本函数写 URL ai（旧版写原始值，系数在续关 reload 后丢失）。
+    const DIFF_MULT = { 1: 0.3, 3: 0.5, 6: 1, 8: 1.5 };
+    const mult = DIFF_MULT[settings.battle.difficulty || 3] !== undefined
+      ? DIFF_MULT[settings.battle.difficulty || 3] : 1;
+    const clampAi = (v) => Math.max(1, Math.min(8, Math.round(v * mult)));
+    if (c && c.boss && c.boss.ai !== undefined) return clampAi(Number(c.boss.ai));
+    return clampAi(survAi(stage, c ? c.aiCfg || {} : {}));
+  }
+  function survAiNow() {
+    return survAiAt(Number(q.get('stage') || 1));
   }
   let phase = 1;                       // 两段式：1=选我方 2=选对方 3=双方已确定
   const randSlots = new Set();         // 「？随机」抽中的位置（'1:0'）
@@ -4652,6 +4664,8 @@
   ];
   // 角色招式缓存：charId → moves 数组；[] = 已装载且确认没有可用指令（隐藏技能条）
   const MOVES_CACHE = new Map();
+  // 全量指令缓存（不过滤 st 引用，含 wired 标记）：charId → 数组；菜单「角色招式」专用
+  const ALL_MOVES_CACHE = new Map();
   async function preloadMoves(id) {
     if (!id || MOVES_CACHE.has(id)) return;
     // ?auto=1 直启会在 loadPacks 完成前跑到这里：没有资产集上下文就解析必然失败，
@@ -4661,9 +4675,15 @@
     }
     let m = null;
     try { m = await window.FFDecode.loadCommands((PACKS.cur && PACKS.cur.dir) || '', id); } catch (e) { m = null; }
-    // 失败/空都落 []（装过 = 诚实结果，不再反复重取也不显示假宏）；成功映射成技能条条目
-    MOVES_CACHE.set(id, (m && m.ok && m.moves.length)
-      ? m.moves.map((c) => ({ name: c.name, cmd: c.tokens }))
+    // 失败/空都落 []（装过 = 诚实结果，不再反复重取也不显示假宏）；成功映射成技能条条目。
+    // ⚠️ loadCommands 的条目键是 cmd（=token 数组）——映射成 c.tokens 会得到 undefined，
+    // 技能条 fireCommandTokens 与菜单 cmdLabel 全部静默失效（2026-11-29 实测 x/y 行右侧空白）。
+    // ALL_MOVES_CACHE：未过滤的全量指令（含 wired 标记）——菜单「角色招式」用（2026-11-29
+    // 用户要求「全部不管能不能搓都显示」）；技能条仍用接线集 moves（按了有反应的才上按钮）。
+    const ok = m && m.ok && m.moves.length;
+    MOVES_CACHE.set(id, ok ? m.moves.map((c) => ({ name: c.name, cmd: c.cmd })) : []);
+    ALL_MOVES_CACHE.set(id, (m && (m.allMoves || m.moves) && (m.allMoves || m.moves).length)
+      ? (m.allMoves || m.moves).map((c) => ({ name: c.name, cmd: c.cmd, wired: !!c.wired }))
       : []);
     renderSkills();
   }
@@ -5757,22 +5777,63 @@
       root.appendChild(row);
     }
   }
-  function openBmenu() {
-    const id = p1SlotChars()[0] || curP1;
-    document.getElementById('bm-title').textContent = '菜 单 · ' + MODES[MODE];
-    document.getElementById('bm-sub').textContent = id ? ('P1 实体：' + id + '（' + (MUGEN[id] || {}).cn + '）') : '';
-    document.getElementById('bm-practice').style.display = MODE === 'practice' ? '' : 'none';
-    if (MODE === 'practice') renderDummyRows();
+  // 菜单「当前角色招式」：只显示角色资产 .cmd 原生的搓招指令
+  //（FFDecode.loadCommands 提取 + st 引用过滤——按了也白发的指令不显示）。
+  // 泛技能（genericSkills）是技能条按钮的功能位，不进这个列表（2026-11-29 用户要求）。
+  const CMD_BTN = { a: '轻拳', b: '中拳', c: '重拳', x: '攻击X', y: '攻击Y', z: '攻击Z' };
+  const CMD_DIR = { D: '↓', DB: '↙', B: '←', F: '→', U: '↑', UB: '↖', UF: '↗' };
+  function cmdLabel(tokens) {
+    return (tokens || []).map((t) => {
+      const raw = String(t).trim();
+      let s = raw.startsWith('~') ? raw.slice(1) : raw;
+      const hold = s !== raw;               // ~ 前缀 = 按住后松开（蓄力）
+      const charge = /^(\d*)s$/i.exec(s);   // ~Ns = 蓄 N 秒/帧
+      if (charge) return '蓄' + (charge[1] || '') + '帧';
+      const dir = CMD_DIR[s.toUpperCase()];
+      if (dir) return (hold ? '按住' : '') + dir;
+      if (/^[abcxyz]$/i.test(s)) return (hold ? '松开' : '') + (CMD_BTN[s.toLowerCase()] || s);
+      return raw;                            // 未知 token 原样保留
+    }).join(' ');
+  }
+  function renderMenuMoves(id) {
     const mv = document.getElementById('bm-moves');
     mv.innerHTML = '';
-    for (const m of movesFor(id)) {
+    if (!MOVES_CACHE.has(id)) {
+      // 还没装载（有泛技能的角色以前不触发 preloadMoves）：提示等待，装载完成后重渲染
+      const row = document.createElement('div');
+      row.className = 'moverow';
+      row.innerHTML = '<span>正在读取角色资产（.cmd）的原生指令…</span>';
+      mv.appendChild(row);
+      return false;
+    }
+    const list = MOVES_CACHE.get(id) || [];
+    if (!list.length) {
+      const row = document.createElement('div');
+      row.className = 'moverow';
+      row.innerHTML = '<span>角色资产里没有接进状态机的搓招指令（按了也白发的不显示）</span>';
+      mv.appendChild(row);
+      return true;
+    }
+    for (const m of list) {
       const row = document.createElement('div');
       row.className = 'moverow';
       row.innerHTML = '<span>' + esc(m.name) + '</span>' +
-        '<span class="keys">' + (m.cmd
-          ? esc(m.cmd.join(' '))
-          : (m.seq || []).map((a) => esc(tokenLabel(settings.keys.p1[a] || '?'))).join(' → ')) + '</span>';
+        '<span class="keys">' + esc(cmdLabel(m.cmd)) + '</span>';
       mv.appendChild(row);
+    }
+    return true;
+  }
+  function openBmenu() {
+    const id = p1SlotChars()[0] || curP1;
+    document.getElementById('bm-title').textContent = '菜 单 · ' + MODES[MODE];
+    document.getElementById('bm-sub').textContent = id ? ('P1 实体：' + id + '（' + ((MUGEN[id] || {}).cn || '—') + '）') : '';
+    document.getElementById('bm-practice').style.display = MODE === 'practice' ? '' : 'none';
+    if (MODE === 'practice') renderDummyRows();
+    if (!renderMenuMoves(id)) {
+      // 异步装载（MOVES_CACHE 没毒化的前提下只取一次），完成后若菜单还开着且还是同一角色就重渲染
+      preloadMoves(id).then(() => {
+        if (bmenuEl.classList.contains('on') && (p1SlotChars()[0] || curP1) === id) renderMenuMoves(id);
+      });
     }
     document.getElementById('bm-hint').textContent = MODE === 'practice'
       ? '假人行为由前端注入按键实现，切换即时生效。' : '';
@@ -6147,8 +6208,8 @@
         showResult(wmsg + ' 下一关更强…', 1);
         const p = new URLSearchParams();
         p.set('mode', 'survival'); p.set('stage', String(stage + 1));
-        const aiCfg = cs ? (cs.aiCfg || {}) : {};
-        p.set('ai', String(survAi(stage + 1, aiCfg)));
+        // 写已乘难度系数的实际 ai —— auto 续关按 URL ai 原样恢复，写原始值会丢难度档
+        p.set('ai', String(survAiAt(stage + 1)));
         // 我方编队整队续关（p1/p1a/p1b）—— auto 直启路径按同名参数恢复
         p1SlotChars().slice(0, 3).forEach((c, i) => p.set(i ? 'p1' + String.fromCharCode(96 + i) : 'p1', c));
         if (CONN.sessionId && q.get('conn') === '1') { p.set('conn', '1'); p.set('session', CONN.sessionId); }
@@ -6736,6 +6797,10 @@
           await startEngine(p1, p2, ai);
           return;
         }
+        // URL p1/p2 → curP1/curP2：菜单「当前角色招式」、换人重打都按 curP1 取实体
+        //（此前 auto 直启不设，菜单 id=null → 指令装载直接空转）
+        if (q.get('p1')) curP1 = q.get('p1');
+        if (q.get('p2')) curP2 = q.get('p2');
         await startEngine([curP1], [curP2], a === null ? 0 : Number(a));
         return;
       }

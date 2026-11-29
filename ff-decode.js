@@ -605,15 +605,18 @@ window.FFDecode = (function () {
         }));
         const seen = new Set();
         const moves = [];
+        const allMoves = [];   // 全量（不过滤 st 引用）——菜单「角色招式」用，wired 标记接线状态
         for (const c of all) {
           const lk = c.name.toLowerCase();
           if (seen.has(lk)) continue;                       // 同名指令（x/y 两个版本）只留第一个
           seen.add(lk);
+          const wired = wired.has(lk);
+          allMoves.push({ name: c.name, cmd: c.tokens, wired });
           if (!c.btns.size) continue;                       // 纯方向/时间指令，技能条没意义
-          if (hasRefs && !wired.has(lk)) continue;          // 没被任何状态引用 → 按了也白发
+          if (hasRefs && !wired) continue;                  // 没被任何状态引用 → 按了也白发
           moves.push({ name: c.name, cmd: c.tokens });
         }
-        return { ok: moves.length > 0, cmdFile: meta.cmd, total: all.length, wiredCount: wired.size, hasRefs, moves };
+        return { ok: moves.length > 0, cmdFile: meta.cmd, total: all.length, wiredCount: wired.size, hasRefs, moves, allMoves };
       } catch (e) { return null; }
     })();
     cmdCache.set(key, p);

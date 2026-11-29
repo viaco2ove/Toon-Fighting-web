@@ -76,6 +76,8 @@ const CHROME = allArgs.includes('--chrome');
 // --gui：Electron 外壳启动档。spawn tools/gui/electron/main.cjs 开一个真桌面应用窗口，
 // 端口/地址用 TF_PORT/TF_URL 环境变量传入。electron.exe 复用已装好的（不重复下载）。
 const GUI = allArgs.includes('--gui');
+let GUI_CHILD = null;        // electron 子进程句柄（用于生命周期闭环）
+let GUI_SHUTTING_DOWN = false; // 防止「主动杀 electron → exit 回调 → process.exit」绕圈
 // --go：原生引擎调度档。前端网页照旧做全部 UI，对局交给 serve.cjs spawn 的
 // 原生 Ikemen_GO.exe 子进程：argv 直通、stdout 收 TF_HEAD/TF_RESULT、
 // watch save/tf-result.ini 收结算、SendInput 桥注入虚拟手柄按键。
@@ -1094,12 +1096,26 @@ function launchElectronApp() {
     return;
   }
   const main = path.join(ROOT, 'tools', 'gui', 'electron', 'main.cjs');
-  const env = { ...process.env, TF_PORT: String(PORT), TF_URL: 'http://127.0.0.1:' + PORT + '/index.html' };
+  const env = { ...process.env, TF_PORT: String(PORT), TF_URL: 'http://127.0.0.1:' + PORT + '/index.html', TF_PARENT_PID: String(process.pid) };
   // 某些 IDE（如 WorkBuddy）会给自己子进程注入 ELECTRON_RUN_AS_NODE=1，
   // 不清掉的话 electron.exe 会被当纯 Node 跑，require('electron') 直接炸
   delete env.ELECTRON_RUN_AS_NODE;
-  spawn(exe, [main], { stdio: 'ignore', env });
+  GUI_CHILD = spawn(exe, [main], { stdio: 'ignore', env });
   console.log('[gui] Electron 窗口已拉起：' + exe);
+  // 生命周期闭环：窗口关闭 → electron 退出 → 服务器跟着退出（关窗即全退）
+  GUI_CHILD.on('exit', (code) => {
+    if (GUI_SHUTTING_DOWN) return;
+    console.log('[gui] Electron 窗口已关闭（exit ' + code + '），服务器退出');
+    process.exit(0);
+  });
+  // 服务器被 Ctrl+C / 被系统杀时，顺手带走 electron，不留孤儿
+  const killChild = () => {
+    if (!GUI_CHILD || GUI_CHILD.killed) return;
+    GUI_SHUTTING_DOWN = true;
+    try { GUI_CHILD.kill(); } catch { /* 已死 */ }
+  };
+  process.on('SIGINT', () => { killChild(); process.exit(0); });
+  process.on('exit', killChild);
 }
 
 // ---------- 静态服务（原逻辑不变） ----------
