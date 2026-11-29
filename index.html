@@ -300,6 +300,23 @@
     background:linear-gradient(180deg,#c8281e,#7a1410);box-shadow:0 6px 20px rgba(200,40,30,.4);transition:.16s}
   #btn-fight:hover{filter:brightness(1.15)}
   #btn-fight:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;filter:none}
+  /* 生存进度条（继续 / 重新开始）：只在生存模式时显示。
+     位置由 JS 按「页脚条实际高度」动态算（bottom 会被内联样式覆盖）——
+     手机上页脚会 wrap 变高，写死 bottom 会压住页脚 / 名单区。 */
+  .survbar{display:none;position:absolute;left:14px;right:14px;bottom:88px;z-index:22;height:52px;
+    align-items:center;gap:12px;padding:0 14px;border-radius:10px;
+    background:linear-gradient(90deg,rgba(40,26,20,.92),rgba(14,11,16,.9));border:1px solid rgba(255,194,51,.42);
+    box-shadow:0 8px 22px rgba(0,0,0,.4)}
+  .survbar.on{display:flex}
+  .survbar .sb-info{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+  .survbar .sb-tag{font-size:9.5px;font-weight:900;letter-spacing:.16em;color:#ffd76a;white-space:nowrap;
+    border:1px solid rgba(255,194,51,.5);border-radius:11px;padding:3px 9px}
+  .survbar .sb-text{font-size:11.5px;color:#ffe9e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .survbar .sb-btns{display:flex;gap:8px;flex:none}
+  .survbar .sb-btn{cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:900;letter-spacing:.12em;
+    padding:7px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.4);color:#f0e6da;background:rgba(10,10,14,.6)}
+  .survbar .sb-btn:hover{color:#fff;border-color:var(--gold)}
+  .survbar .sb-btn.primary{border-color:var(--hot);color:#fff;background:linear-gradient(180deg,#c8281e,#7a1410)}
   .padtog{flex:none;font-family:inherit;cursor:pointer;height:24px;padding:0 10px;border-radius:12px;font-size:10px;letter-spacing:.06em;
     color:#ffe9e0;background:rgba(12,10,22,.55);border:1px solid rgba(255,255,255,.22)}
   .padtog.on{border-color:#ffd76a;color:#ffe487}
@@ -362,6 +379,10 @@
     #select .rozlist .k .sub{font-size:8px}
     #select .rozlist .k .jobline{display:none}
     #select .foot{flex-wrap:wrap;height:auto;gap:6px;left:10px;right:10px;bottom:10px}
+    .survbar{left:10px;right:10px;bottom:96px;height:44px;padding:0 10px;gap:8px}
+    .survbar .sb-tag{display:none}
+    .survbar .sb-text{font-size:10px}
+    .survbar .sb-btn{padding:6px 12px;font-size:10.5px}
     .namebar{flex:1 1 0;min-width:0;padding:7px 9px}
     .namebar .lineup{display:none}
     .diff{flex:1 1 auto}
@@ -820,6 +841,9 @@
     #select .rozlist .k .fig{height:24px}
     #select .rozlist .k .sub{display:none}
     #select .foot{left:8px;right:8px;bottom:8px}
+    .survbar{left:8px;right:8px;bottom:78px;height:38px;padding:0 8px}
+    .survbar .sb-text{font-size:9.5px}
+    .survbar .sb-btn{padding:5px 10px;font-size:10px;letter-spacing:.06em}
     .namebar{flex:1 1 100%;padding:4px 9px}
     .namebar .ent{display:none}
     #btn-fight{padding:6px 18px;font-size:12.5px;letter-spacing:.14em;text-indent:.14em}
@@ -1236,6 +1260,17 @@
       </select>
     </div>
     <button id="btn-fight">开 始</button>
+  </div>
+  <!-- 生存模式进度条：有进度才显示（继续 / 重新开始） -->
+  <div class="survbar" id="survbar">
+    <div class="sb-info">
+      <span class="sb-tag">生存进度</span>
+      <span class="sb-text" id="survbar-text">—</span>
+    </div>
+    <div class="sb-btns">
+      <button class="sb-btn primary" id="surv-continue">继 续</button>
+      <button class="sb-btn" id="surv-restart">重新开始</button>
+    </div>
   </div>
 </div>
 <div class="toast" id="sel-toast"></div>
@@ -1717,6 +1752,46 @@
   const PACK_KEY = 'toonfight:pack-v1';
   // 上次选中的故事会话：刷新后要自动恢复，不要让用户重新选
   const STORY_KEY = 'toonfight:session-v1';
+  // ---------------- 生存模式进度（跨故事 / 跨资产集） ----------------
+  // 用户要求：生存模式要记住「当前故事」的进度，下次进入给「继续 / 重新开始」两个按钮。
+  // 存储键按「故事」分片：storyKey = 会话 id（联动模式）或 资产集 dir（离线模式）或 'default'。
+  //   同一故事换资产集 → 进度仍按故事走（用户口径是「当前故事」）。
+  //   没有会话也没有资产集 → 'default' 分片（兜底角色池的生存进度）。
+  // 记录内容：{ storyKey, storyName, stage（下一关）, best（历史最佳）, team（我方编队）, pack, ts }
+  const SURV_KEY = 'toonfight:survival-v2';
+  function survStoryKey() {
+    if (CONN.sessionId) return 's:' + CONN.sessionId;
+    if (PACKS.cur && PACKS.cur.dir) return 'p:' + PACKS.cur.dir;
+    return 'default';
+  }
+  function survStoryName() {
+    if (CONN.storyName) return CONN.storyName;
+    if (PACKS.cur && PACKS.cur.name) return PACKS.cur.name;
+    return '';
+  }
+  function readSurvProgress(key) {
+    try {
+      const all = JSON.parse(localStorage.getItem(SURV_KEY) || '{}');
+      const r = all && all[key];
+      return r && typeof r === 'object' ? r : null;
+    } catch { return null; }
+  }
+  function writeSurvProgress(key, rec) {
+    try {
+      const all = JSON.parse(localStorage.getItem(SURV_KEY) || '{}');
+      all[key] = Object.assign({}, all[key], rec, { ts: Date.now() });
+      localStorage.setItem(SURV_KEY, JSON.stringify(all));
+      return true;
+    } catch { return false; }
+  }
+  function clearSurvProgress(key) {
+    try {
+      const all = JSON.parse(localStorage.getItem(SURV_KEY) || '{}');
+      delete all[key];
+      localStorage.setItem(SURV_KEY, JSON.stringify(all));
+      return true;
+    } catch { return false; }
+  }
   function saveLastSession(sid, storyName) {
     try { localStorage.setItem(STORY_KEY, JSON.stringify({ sessionId: sid, storyName: storyName || '' })); } catch { /* 私密模式 */ }
   }
@@ -1859,6 +1934,8 @@
     if (!p) return false;
     PACKS.cur = p;
     try { localStorage.setItem(PACK_KEY, dir); } catch { /* 私密模式 */ }
+    // 资产集换了 → 生存进度的分片键可能也变了（故事优先，资产集兜底）→ 刷进度条
+    try { if (MODE === 'survival' && selEl.classList.contains('on')) renderSurvBar(); } catch { /* ignore */ }
     try {
       const m = await fetch('/api/packs/' + encodeURIComponent(dir), { signal: AbortSignal.timeout(8000) }).then((x) => x.json());
       const meta = m && m.ok ? m.meta : null;
@@ -3791,6 +3868,127 @@
   function survAiNow() {
     return survAiAt(Number(q.get('stage') || 1));
   }
+
+  // ---------------- 生存进度条（继续 / 重新开始） ----------------
+  // 进度按「故事」分片存在 localStorage（survStoryKey）：有记录 → 显示进度条 + 两个按钮。
+  // 「继续」= 从记录的关卡接着打（带上原编队）；「重新开始」= 清进度回第 1 关。
+  function survProgress() {
+    const key = survStoryKey();
+    const rec = readSurvProgress(key);
+    if (!rec || !rec.stage || rec.stage < 2) return null;   // 只到第 1 关不值得「继续」
+    return rec;
+  }
+  function renderSurvBar() {
+    const bar = document.getElementById('survbar');
+    if (!bar) return;
+    if (MODE !== 'survival') {
+      bar.classList.remove('on');
+      // 离开生存模式 → 名单区恢复媒体查询给的底边（别留着手动抬高的内联值）
+      const stage = document.querySelector('#select .stage');
+      if (stage) stage.style.bottom = '';
+      return;
+    }
+    bar.classList.add('on');
+    layoutSurvBar();
+    // 页脚在窄屏会 wrap，且首帧字体/图片落位后高度会变 → 延后再排一次
+    clearTimeout(layoutSurvBar._t);
+    layoutSurvBar._t = setTimeout(layoutSurvBar, 120);
+    requestAnimationFrame(layoutSurvBar);
+    const rec = survProgress();
+    const txt = document.getElementById('survbar-text');
+    const btnC = document.getElementById('surv-continue');
+    const btnR = document.getElementById('surv-restart');
+    const nm = (rec && rec.storyName) || survStoryName();
+    if (!rec) {
+      txt.textContent = (nm ? '「' + nm + '」' : '') + '尚无生存进度 · 从第 1 关开始';
+      btnC.disabled = true;
+      btnC.style.opacity = '.4';
+      btnC.style.cursor = 'not-allowed';
+      btnR.textContent = '重新开始';
+      window.__tfSurvProgress = null;    // 探针观测点
+      return;
+    }
+    const bits = [];
+    if (nm) bits.push('「' + nm + '」');
+    bits.push('下一关：第 ' + rec.stage + ' 关');
+    if (rec.best) bits.push('历史最佳 ' + rec.best + ' 关');
+    if (rec.team && rec.team.length) bits.push('原编队 ' + rec.team.length + ' 人');
+    txt.textContent = bits.join(' · ');
+    btnC.disabled = false;
+    btnC.style.opacity = '';
+    btnC.style.cursor = '';
+    btnR.textContent = '重新开始';
+    window.__tfSurvProgress = rec;    // 探针观测点
+  }
+  // 继续：回退到选人屏并带上 stage / 编队（不自动开打，让玩家确认）
+  function survContinue() {
+    const rec = survProgress();
+    if (!rec) { survRestart(); return; }
+    const p = new URLSearchParams();
+    p.set('mode', 'survival');
+    p.set('stage', String(rec.stage));
+    if (rec.pack) p.set('pack', rec.pack);
+    // 原编队带回（p1/p1a/p1b）→ 选人屏预填 + auto 直启都能用
+    if (rec.team && rec.team.length) {
+      rec.team.slice(0, 3).forEach((c, i) => p.set(i ? 'p1' + String.fromCharCode(96 + i) : 'p1', c));
+    }
+    if (CONN.sessionId && q.get('conn') === '1') { p.set('conn', '1'); p.set('session', CONN.sessionId); }
+    location.href = location.pathname + '?' + p.toString();
+  }
+  // 重新开始：当前故事的进度回第 1 关（历史最佳保留）
+  function survRestart() {
+    const key = survStoryKey();
+    const cur = readSurvProgress(key) || {};
+    writeSurvProgress(key, { storyKey: key, storyName: survStoryName(), stage: 1, best: Number(cur.best || 0), team: [], pack: (PACKS.cur && PACKS.cur.dir) || cur.pack || '' });
+    const p = new URLSearchParams();
+    p.set('mode', 'survival');
+    p.set('stage', '1');
+    if (PACKS.cur && PACKS.cur.dir) p.set('pack', PACKS.cur.dir);
+    if (CONN.sessionId && q.get('conn') === '1') { p.set('conn', '1'); p.set('session', CONN.sessionId); }
+    location.href = location.pathname + '?' + p.toString();
+  }
+  // 进度条位置：贴在页脚条正上方，间距 8px。
+  // 页脚在窄屏会 wrap 变高（namebar 占一行 + 难度/开始占一行），
+  // 所以按它的实际 rect 算，不能写死 bottom。
+  function layoutSurvBar() {
+    const bar = document.getElementById('survbar');
+    const foot = document.querySelector('#select .foot');
+    const box = document.querySelector('#select .arcade');   // 定位上下文（#select 内有 padding）
+    if (!bar || !foot || !box) return;
+    const fr = foot.getBoundingClientRect();
+    const br = box.getBoundingClientRect();
+    const gap = 8;
+    const h = bar.offsetHeight || 52;
+    // 进度条底边：贴在页脚顶边上方 gap（页脚在窄屏会 wrap 变高，不能写死 bottom）
+    bar.style.bottom = Math.max(6, Math.round(br.bottom - fr.top + gap)) + 'px';
+    // 名单区（.stage）底边抬高到进度条上方，别被压住。
+    // ⚠️ 基准值必须来自「清掉内联后的计算样式」—— 媒体查询给的 bottom 各断点不同，
+    // 直接读已抬高过的值会自锁（第二遍判定不需要抬 → 复位 → 又压回去）。
+    const stage = document.querySelector('#select .stage');
+    if (stage) {
+      const inline = stage.style.bottom;
+      stage.style.bottom = '';
+      const base = parseFloat(getComputedStyle(stage).bottom) || 0;
+      const barTop = bar.getBoundingClientRect().top;   // 实际顶边（视口坐标）
+      const need = br.bottom - barTop;                  // stage 的 bottom 至少这么大
+      const want = Math.max(base, need);
+      stage.style.bottom = want > base ? want + 'px' : (inline && parseFloat(inline) > base ? inline : '');
+    }
+  }
+  // 记录进度（胜利进入下一关时调用；失败也记录 best）
+  function saveSurvProgress(stage, won) {
+    const key = survStoryKey();
+    const cur = readSurvProgress(key) || {};
+    const team = p1SlotChars().filter(Boolean);
+    writeSurvProgress(key, {
+      storyKey: key,
+      storyName: survStoryName(),
+      stage: won ? stage : (Number(cur.stage || 0) >= stage ? Number(cur.stage) : stage),
+      best: Math.max(Number(cur.best || 0), won ? stage : 0),
+      team: team.length ? team : (cur.team || []),
+      pack: (PACKS.cur && PACKS.cur.dir) || cur.pack || '',
+    });
+  }
   let phase = 1;                       // 两段式：1=选我方 2=选对方 3=双方已确定
   const randSlots = new Set();         // 「？随机」抽中的位置（'1:0'）
   let page = 0, pageLock = false;      // 名单分页；手动翻页后暂不跟随选中位
@@ -3984,6 +4182,9 @@
   document.getElementById('menu-story').addEventListener('click', () => openStory());
   document.getElementById('menu-bind').addEventListener('click', () => openStory({ roster: true }));
   document.getElementById('menu-direct').addEventListener('click', () => beginMatch(MODE));
+  // 生存进度条：继续 / 重新开始
+  document.getElementById('surv-continue').addEventListener('click', survContinue);
+  document.getElementById('surv-restart').addEventListener('click', survRestart);
   document.getElementById('menu-settings').addEventListener('click', openSettings);
   for (const b of document.querySelectorAll('#home .modebtn[data-mode]')) {
     b.addEventListener('click', () => openSelect(b.dataset.mode));
@@ -4173,6 +4374,7 @@
         + (sStage > 1 ? ' · 第 ' + sStage + ' 关' : '')
         + (sc && sc.boss ? ' · ' + sc.boss.title : '（随机）');
     }
+    renderSurvBar();
 
     // 选人列表：一页 15 个（3 列 × 5 行），超 15 翻页；「？」随机是列表外常驻按钮
     const curKey = L[activeSlot.startsWith('p1') ? 'p1' : 'p2'][actIdx()];
@@ -6359,6 +6561,8 @@
       const stage = Number(q.get('stage') || 1);
       const best = Math.max(stage, Number((() => { try { return JSON.parse(localStorage.getItem('toonfight:survival') || '{}').best || 0; } catch { return 0; } })()));
       try { localStorage.setItem('toonfight:survival', JSON.stringify({ best, last: winner === 1 ? stage : 0 })); } catch { /* 私密模式 */ }
+      // 生存进度（按故事分片）：胜 → 下一关；负 → 保留原进度，可以「继续」重来
+      saveSurvProgress(winner === 1 ? stage + 1 : stage, winner === 1);
       if (CONN.sessionId) {
         connApi('/api/conn/session-data/' + encodeURIComponent(CONN.sessionId) + '/tf_survival', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -6520,7 +6724,10 @@
   }
 
   // 窗口尺寸变化时画布 content 区会变，坐标包没来之前先按旧游戏坐标重排
-  window.addEventListener('resize', () => { if (headavEl.classList.contains('on')) layoutHeadAvatars(); });
+  window.addEventListener('resize', () => {
+    if (headavEl.classList.contains('on')) layoutHeadAvatars();
+    if (MODE === 'survival') { try { layoutSurvBar(); } catch { /* ignore */ } }
+  });
 
   // 建/更新两个头像节点（内容：toonflow 角色头像 + 名字）
   function renderHeadAvatars() {
@@ -6896,6 +7103,8 @@
     rannScore = { 1: 0, 2: 0 };  // 回合比分每局重置
     hideRoundAnnounce();         // 上一局残留的过场横幅清掉
     dummy.mode = 'idle';
+    // 生存模式开打：把「当前进度」落地（开始新一局 = 认下这一关的起点 + 编队）
+    if (MODE === 'survival') saveSurvProgress(Math.max(1, Number(q.get('stage') || 1)), false);
     const aiVal = MODE === 'practice' ? 0 : (MODE === 'survival' ? survAiNow() : curAI);
     startEngine(rs.p1, MODE === 'practice' ? rs.p2 : rs.p2, aiVal).catch(fail);
     setTimeout(() => hudEl.classList.add('fade'), 8000);

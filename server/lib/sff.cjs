@@ -403,13 +403,11 @@ function decodePngRgba(pngBytes) {
         px[dRow + x * 4 + 2] = curRow[x * 3 + 2]; px[dRow + x * 4 + 3] = 255;
       }
     } else if (colorType === 3) {
-      for (let x = 0; x < w; x++) {
-        const idx = curRow[x];
-        px[dRow + x * 4] = palette ? palette[idx * 3] : 0;
-        px[dRow + x * 4 + 1] = palette ? palette[idx * 3 + 1] : 0;
-        px[dRow + x * 4 + 2] = palette ? palette[idx * 3 + 2] : 0;
-        px[dRow + x * 4 + 3] = (trns && idx < trns.length) ? trns[idx] : 255;
-      }
+      // 索引 PNG：像素是调色板下标。⚠️ KFM 管线写出的索引 PNG 内嵌 PLTE
+      // 常常是**全零占位**（真实颜色在 SFF 自己的调色板表里，sp.pal 指向它）。
+      // 这里只把下标原样记在 px 的 R 通道，真实上色交给 decodeV2
+      // （它拿得到 SFF 调色板；PLTE 含非零色时用 PLTE，否则用 SFF 调色板）。
+      for (let x = 0; x < w; x++) px[dRow + x * 4] = curRow[x];
     } else if (colorType === 0) {
       for (let x = 0; x < w; x++) {
         px[dRow + x * 4] = px[dRow + x * 4 + 1] = px[dRow + x * 4 + 2] = curRow[x];
@@ -423,6 +421,7 @@ function decodePngRgba(pngBytes) {
     }
     prevRow.set(curRow);
   }
+  if (colorType === 3) return { w, h, px, indexed: true, plte: palette, trns };
   return { w, h, px };
 }
 function decodeV2(buf, sp, sff) {
@@ -440,6 +439,34 @@ function decodeV2(buf, sp, sff) {
       _pngCache.set(sp.ofs, img);
     }
     if (!img) throw new Error('PNG 精灵解码失败');
+    if (img.indexed) {
+      // 索引 PNG：像素字节是调色板下标。
+      // 优先用 PNG 自带的 PLTE（若含非零色）；否则用 SFF 调色板表（sp.pal）——
+      // KFM 管线的索引 PNG 里 PLTE 是全零占位，真颜色在 SFF 调色板里。
+      let pal = null;
+      if (img.plte) {
+        let nz = false;
+        for (let i = 0; i < img.plte.length; i += 3) if (img.plte[i] || img.plte[i + 1] || img.plte[i + 2]) { nz = true; break; }
+        if (nz) {
+          pal = new Array(256).fill(0);
+          for (let i = 0; i < 256; i++) {
+            pal[i] = pack(img.plte[i * 3], img.plte[i * 3 + 1], img.plte[i * 3 + 2], i === 0 ? 0 : 255);
+          }
+        }
+      }
+      if (!pal) {
+        try { pal = paletteOfIndex(sff, sp.pal); } catch { pal = null; }
+      }
+      if (!pal) pal = new Array(256).fill(0);
+      const px = new Uint8Array(img.w * img.h * 4);
+      for (let i = 0; i < img.w * img.h; i++) {
+        const idx = img.px[i * 4];
+        const c = pal[idx] || 0;
+        px[i * 4] = c & 255; px[i * 4 + 1] = (c >> 8) & 255;
+        px[i * 4 + 2] = (c >> 16) & 255; px[i * 4 + 3] = (c >>> 24) & 255;
+      }
+      return { w: img.w, h: img.h, px, depth: 32, pal: null };
+    }
     if (img.w !== w || img.h !== h) {
       // PNG 尺寸与目录声明不一致时以 PNG 为准（v2 管线写包时二者应一致，不一致属异常）
       return { w: img.w, h: img.h, px: img.px, depth: 32, pal: null };

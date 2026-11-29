@@ -333,6 +333,110 @@ window.FFDecode = (function () {
     return { w, h, px: dec(src, n), depth: 8, pal: paletteOfIndex(sff, sp.pal) };
   }
 
+  // ---------- PNG 块级改写（不 inflate，纯字节改 + CRC32） ----------
+  // 为什么需要：KFM v2 管线写出的**索引 PNG（colorType 3）内嵌 PLTE 常常是全零占位**，
+  // 真实颜色在 SFF 自己的调色板表里（sp.pal 指向它）。浏览器解 PNG 时只用 PNG 自带的
+  // PLTE → 整张精灵渲染成纯黑（本文件原本只解 RGB(6)/灰度，索引图直接解错色）。
+  // 服务端权威版（server/lib/sff.cjs）用的是「自己 inflate + 手动上色」；WebView 里做
+  // inflate 不现实（DecompressionStream 在老 Android WebView 上不可用），所以改成：
+  // **解码前把 SFF 调色板烤进 PNG 的 PLTE/tRNS 块**，剩下的交给浏览器 Image 元素。
+  // 这样浏览器看到的 PNG 自带正确调色板，行为与 PC 权威版一致。
+  const CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(bytes, start, end) {
+    let c = 0xFFFFFFFF;
+    for (let i = start; i < end; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // 列出 PNG 的块：{type, start(长度字段起点), len, dataStart, end}
+  function pngChunks(bytes) {
+    const out = [];
+    if (bytes.length < 8) return out;
+    let off = 8;
+    while (off + 8 <= bytes.length) {
+      const len = (bytes[off] << 24 | bytes[off + 1] << 16 | bytes[off + 2] << 8 | bytes[off + 3]) >>> 0;
+      const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+      const dataStart = off + 8;
+      const end = dataStart + len;
+      if (end + 4 > bytes.length) break;
+      out.push({ type, start: off, len, dataStart, end });
+      if (type === 'IEND') break;
+      off = end + 4;
+    }
+    return out;
+  }
+  function pngColorType(bytes) {
+    const chunks = pngChunks(bytes);
+    const ihdr = chunks.find((c) => c.type === 'IHDR');
+    if (!ihdr) return -1;
+    return bytes[ihdr.dataStart + 9];
+  }
+  function pngHasNonZeroPlte(bytes) {
+    const plte = pngChunks(bytes).find((c) => c.type === 'PLTE');
+    if (!plte) return false;
+    for (let i = plte.dataStart; i < plte.end; i++) if (bytes[i]) return true;
+    return false;
+  }
+  // 组装一个块：长度(4) + 类型(4) + 数据 + CRC32(4)
+  function pngMakeChunk(type, data) {
+    const out = new Uint8Array(12 + data.length);
+    const len = data.length;
+    out[0] = (len >>> 24) & 255; out[1] = (len >>> 16) & 255;
+    out[2] = (len >>> 8) & 255; out[3] = len & 255;
+    for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+    out.set(data, 8);
+    const c = crc32(out, 4, 8 + data.length);
+    out[8 + data.length] = (c >>> 24) & 255;
+    out[9 + data.length] = (c >>> 16) & 255;
+    out[10 + data.length] = (c >>> 8) & 255;
+    out[11 + data.length] = c & 255;
+    return out;
+  }
+  // 把 SFF 调色板（0xAARRGGBB 数组）写进 PNG：替换 PLTE，缺失则插入；并补 tRNS。
+  // pal 是 256 项；PLTE 长度取实际用到的最大下标+1（至少 1）。
+  function pngBakePalette(bytes, pal) {
+    const ct = pngColorType(bytes);
+    if (ct !== 3) return bytes;                    // 只处理索引 PNG
+    if (pngHasNonZeroPlte(bytes)) return bytes;    // PNG 自带真实调色板就别动
+    const chunks = pngChunks(bytes);
+    const ihdr = chunks.find((c) => c.type === 'IHDR');
+    if (!ihdr) return bytes;
+    // PLTE 固定 256 项：像素下标可能落在「调色板值为 0（全透明）」的高位区，
+    // 若按 maxIdx 截断长度，下标越界会被浏览器当透明 → 精灵缺块。
+    // 代价只是每个 PNG 多 1.5KB，缓存的是 RGBA 不是 PNG 字节，不影响内存。
+    const n = 256;
+    const plte = new Uint8Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const c = pal[i] || 0;
+      plte[i * 3] = c & 255;
+      plte[i * 3 + 1] = (c >> 8) & 255;
+      plte[i * 3 + 2] = (c >> 16) & 255;
+    }
+    const trns = new Uint8Array(n);
+    for (let i = 0; i < n; i++) trns[i] = (pal[i] || 0) >>> 24;   // 0 → 透明
+    // 重建：签名 + IHDR + PLTE + tRNS + 其余块（去掉旧 PLTE/tRNS）
+    const parts = [];
+    parts.push(bytes.subarray(0, ihdr.end + 4));
+    parts.push(pngMakeChunk('PLTE', plte));
+    parts.push(pngMakeChunk('tRNS', trns));
+    for (const ch of chunks) {
+      if (ch.type === 'PLTE' || ch.type === 'tRNS' || ch.type === 'IHDR') continue;
+      parts.push(bytes.subarray(ch.start, ch.end + 4));
+    }
+    const total = parts.reduce((a, b) => a + b.length, 0);
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+
   // PNG 载荷 → RGBA。走 Image 元素 + blob URL（PC Chrome 与 Android WebView 都支持）——
   // 不用 createImageBitmap：真机（Android 16 WebView）对同一 PNG 报
   // 「The source image could not be decoded」，PC 同字节却能解（实机诊断实锤）。
@@ -373,7 +477,14 @@ window.FFDecode = (function () {
     if (!img) {
       // PNG 载荷前有 4 字节前缀（与 decodeV2 的 RLE 路径 subarray(ofs+4) 同一约定），
       // 不跳过的话 createImageBitmap 直接「source image could not be decoded」
-      img = await decodePngRgba(buf.subarray(sp.ofs + 4, sp.ofs + sp.size));
+      let png = buf.subarray(sp.ofs + 4, sp.ofs + sp.size);
+      // 索引 PNG 的 PLTE 常是全零占位 → 解码前把 SFF 调色板烤进 PLTE/tRNS，
+      // 否则浏览器按全零调色板渲染，整张精灵全黑（见 pngBakePalette 注释）。
+      try {
+        const sffPal = paletteOfIndex(sff, sp.pal);
+        if (sffPal) png = pngBakePalette(png, sffPal);
+      } catch (e) { /* 调色板取不到就按原样解，至少不至于抛错 */ }
+      img = await decodePngRgba(png);
       if (img) sff.pngCache.set(sp.ofs, img);
     }
     if (!img) throw new Error('PNG 精灵解码失败（格式 ' + sp.format + '）');
