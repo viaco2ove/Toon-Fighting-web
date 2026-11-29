@@ -33,9 +33,12 @@ const MIN_SCORE = 45;          // 质量门槛（不透明占比等）
 
 function portraitFor(charsRoot, charId) {
   const dir = path.join(charsRoot, charId);
+  // 入口 def 口径与引擎一致：优先「目录名同名的 .def」（变体 def 常引用别的 sff）。
   let defFile = null;
   try {
-    defFile = fs.readdirSync(dir).find((f) => /\.def$/i.test(f));
+    const names = fs.readdirSync(dir).filter((f) => /\.def$/i.test(f));
+    defFile = names.find((n) => n.toLowerCase() === (charId + '.def').toLowerCase())
+      || names.sort()[0] || null;
   } catch { return null; }
   if (!defFile) return null;
   const def = parseDef(fs.readFileSync(path.join(dir, defFile), 'latin1'));

@@ -22,6 +22,18 @@ function parseDef(text) {
 
 // 解析一个 action 的帧行：<grp>,<idx>,<x>,<y>,<dur>[, H|V|S...]
 // Clsn 行 / 注释 / loopstart 跳过；dur<=0 按 1 tick 处理（-1 是代码控帧，预览当 1）。
+// 角色目录里常有多个 .def（主角色 + 变体/替身，如 MouNvZiKFM 里躺着
+// Athena03Act_tag.def / NAthena03Act_tag.def / athena3.def）。
+// 引擎的约定是「目录名同名的那个 .def」才是入口（serve.cjs 的 packCharDefName 同口径）。
+// 这里必须同样口径，否则会读到变体的 air/sff → 动作号对不上 → 帧序列空。
+function pickDefFile(dir, charId) {
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((f) => /\.def$/i.test(f)); } catch { return null; }
+  if (!names.length) return null;
+  const exact = names.find((n) => n.toLowerCase() === (charId + '.def').toLowerCase());
+  return exact || names.sort()[0];
+}
+
 function parseAirAction(text, actionNo) {
   const re = new RegExp('^\\[Begin Action\\s+' + actionNo + '\\b', 'im');
   const m = re.exec(text);
@@ -52,8 +64,7 @@ function parseAirAction(text, actionNo) {
 // 角色的一个动作 → 帧序列。失败返回 null（调用方回退静态头像）。
 function animFrames(charsRoot, charId, actionNo) {
   const dir = path.join(charsRoot, charId);
-  let defFile = null;
-  try { defFile = fs.readdirSync(dir).find((f) => /\.def$/i.test(f)); } catch { return null; }
+  const defFile = pickDefFile(dir, charId);
   if (!defFile) return null;
   const def = parseDef(fs.readFileSync(path.join(dir, defFile), 'latin1'));
   if (!def.sprite || !def.anim) return null;
@@ -62,6 +73,29 @@ function animFrames(charsRoot, charId, actionNo) {
     buf = fs.readFileSync(path.join(dir, def.sprite));
     airText = fs.readFileSync(path.join(dir, def.anim), 'latin1');
   } catch { return null; }
+  if (!parseAirAction(airText, actionNo)) {
+    // 入口 def 的 air 里没有这个动作号 → 换目录里其它 .def 再试
+    // （变体 def 常引用别的 air，引擎实际按 Character 段落选）
+    const others = fs.readdirSync(dir).filter((f) => /\.def$/i.test(f) && f !== defFile);
+    for (const od of others) {
+      const odef = parseDef(fs.readFileSync(path.join(dir, od), 'latin1'));
+      if (!odef.sprite || !odef.anim) continue;
+      let ob, ot;
+      try {
+        ob = fs.readFileSync(path.join(dir, odef.sprite));
+        ot = fs.readFileSync(path.join(dir, odef.anim), 'latin1');
+      } catch { continue; }
+      if (!parseAirAction(ot, actionNo)) continue;
+      const r = animFramesFrom(dir, ob, ot, odef, actionNo);
+      if (r) return r;
+    }
+    return null;
+  }
+  return animFramesFrom(dir, buf, airText, def, actionNo);
+}
+
+// 已解析好的 def + sff + air → 帧序列
+function animFramesFrom(dir, buf, airText, def, actionNo) {
   let sff;
   try { sff = loadSff(buf); } catch { return null; }
   let pal = null;

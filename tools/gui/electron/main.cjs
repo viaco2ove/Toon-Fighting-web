@@ -41,10 +41,6 @@ function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: '#0b0d12',
     show: false,
-    // 标题栏自绘：保留原生 - □ ×（titleBarOverlay），其余区域交给页面画
-    // （页面检测 navigator.windowControlsOverlay 后显示 #tf-titlebar：标题 + 刷新钮）
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0b0d12', symbolColor: '#c9d2e0', height: 36 },
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,

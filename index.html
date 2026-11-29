@@ -54,23 +54,6 @@
     background:radial-gradient(1100px 640px at 75% -12%,#101a2a 0%,#07080b 62%)}
   #home.on{display:flex}
   #home .stage{width:min(760px,100%);margin:auto 0}
-  body.battling #tf-titlebar{display:none} /* 对局中让出整幅画面，血条不被压 */
-  /* Electron --gui 自绘标题栏（WCO）：只有 - □ × 是原生的，其余这条是页面画的 */
-  #tf-titlebar{display:none;position:fixed;top:0;left:env(titlebar-area-x,0);width:env(titlebar-area-width,100%);
-    height:env(titlebar-area-height,36px);z-index:96;-webkit-app-region:drag;user-select:none;
-    background:#0b0d12;border-bottom:1px solid #1e2534;align-items:center;gap:12px;padding:0 10px 0 14px;box-sizing:border-box}
-  body.wco #tf-titlebar{display:flex}
-  body.battling #tf-titlebar{display:none} /* 对局中让出整幅画面，血条不被压 */
-  #tf-titlebar .tb-title{font-size:12px;font-weight:900;letter-spacing:.3em;color:var(--dim)}
-  #tf-titlebar .tb-title i{font-style:normal;color:var(--gold)}
-  #tf-titlebar .tb-sp{flex:1}
-  #tf-titlebar .tb-re{cursor:pointer;-webkit-app-region:no-drag;width:32px;height:26px;border-radius:7px;
-    border:1px solid #2a3346;background:rgba(17,20,27,.7);color:var(--dim);font-size:15px;line-height:1}
-  #tf-titlebar .tb-re:hover{color:var(--gold);border-color:#5a4a28}
-  #tf-titlebar .tb-re:active{transform:scale(.92)}
-  /* 菜单类界面让出标题栏高度 */
-  body.wco #home,body.wco #story,body.wco #select,body.wco #settings,body.wco #packpick,body.wco #boot{
-    top:env(titlebar-area-height,36px)}
   #home .brand{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px}
   #home .brand h1{font-size:22px;font-weight:900;letter-spacing:.34em}
   #home .brand h1 i{font-style:normal;color:var(--gold)}
@@ -1109,20 +1092,6 @@
 <body>
 
 <div id="stage"><canvas id="ikemen-canvas" width="640" height="480" tabindex="0"></canvas></div>
-
-<!-- Electron --gui 自绘标题栏：titleBarOverlay 保留原生 - □ ×，这里画标题 + 刷新钮 -->
-<div id="tf-titlebar"><span class="tb-title">TOON·<i>FIGHTING</i></span><span class="tb-sp"></span><button class="tb-re" title="刷新页面" aria-label="刷新页面">&#10227;</button></div>
-<script>
-  (function () {
-    document.querySelector('#tf-titlebar .tb-re').addEventListener('click', () => location.reload());
-    const wco = navigator.windowControlsOverlay;
-    if (wco) {
-      const sync = () => document.body.classList.toggle('wco', !!wco.visible);
-      sync();
-      wco.addEventListener('geometrychange', sync);
-    }
-  })();
-</script>
 
 <div id="boot">
   <div class="logo">TOON <span>FIGHTING</span></div>
@@ -6654,13 +6623,11 @@
         hudEl.textContent = '原生引擎启动失败：' + (j.error || '未知错误') + (j.hint ? '（' + j.hint + '）' : '');
         setTimeout(() => hudEl.classList.remove('on'), 15000);
         engineStarted = false;
-        document.body.classList.remove('battling');
         return;
       }
     } catch (e) {
       readyEl.classList.remove('on');
       engineStarted = false;
-      document.body.classList.remove('battling');
       return;
     }
     let lastHead = '', lastResultAt = 0, firstHeadAt = 0;
@@ -6746,7 +6713,6 @@
   async function startEngine(p1List, p2List, aiVal) {
     if (engineStarted) return;
     engineStarted = true;
-    document.body.classList.add('battling'); // 悬浮刷新钮对局中隐藏，避免误触
     applyPad();
     const argv = buildEngineArgv(p1List, p2List, aiVal);
     window.__tfArgv = argv; // 诊断探针：核对 turns 参数
