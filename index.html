@@ -300,18 +300,18 @@
     background:linear-gradient(180deg,#c8281e,#7a1410);box-shadow:0 6px 20px rgba(200,40,30,.4);transition:.16s}
   #btn-fight:hover{filter:brightness(1.15)}
   #btn-fight:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;filter:none}
-  /* 生存进度条（继续 / 重新开始）：只在生存模式时显示。
-     位置由 JS 按「页脚条实际高度」动态算（bottom 会被内联样式覆盖）——
-     手机上页脚会 wrap 变高，写死 bottom 会压住页脚 / 名单区。 */
-  .survbar{display:none;position:absolute;left:14px;right:14px;bottom:45px;z-index:19;height:14px;
-    align-items:center;gap:12px;padding:0 14px;border-radius:10px;
+  /* 生存进度条：只在生存模式时显示。2026-11-30 改版：顶部居中悬浮胶囊，
+     盖在装饰性大标题（#sel-title，z-index 5）上 —— 那里没有任何可点元素，
+     不再给页脚/名单区让位。pointer-events:none 不挡交互；topbar（z15）在它之上。 */
+  .survbar{display:none;position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:19;
+    height:16px;align-items:center;gap:8px;padding:0 12px;border-radius:9px;pointer-events:none;
     background:linear-gradient(90deg,rgba(40,26,20,.92),rgba(14,11,16,.9));border:1px solid rgba(255,194,51,.42);
-    box-shadow:0 8px 22px rgba(0,0,0,.4)}
+    box-shadow:0 4px 12px rgba(0,0,0,.4);max-width:min(92vw,680px)}
   .survbar.on{display:flex}
-  .survbar .sb-info{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
-  .survbar .sb-tag{font-size:9.5px;font-weight:900;letter-spacing:.16em;color:#ffd76a;white-space:nowrap;
-    border:1px solid rgba(255,194,51,.5);border-radius:11px;padding:3px 9px}
-  .survbar .sb-text{font-size:11.5px;color:#ffe9e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .survbar .sb-info{display:flex;align-items:center;gap:8px;min-width:0;justify-content:center}
+  .survbar .sb-tag{font-size:9px;font-weight:900;letter-spacing:.16em;color:#ffd76a;white-space:nowrap;
+    border:1px solid rgba(255,194,51,.5);border-radius:10px;padding:1px 7px}
+  .survbar .sb-text{font-size:10.5px;color:#ffe9e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 生存进度弹窗：入口（主界面生存钮 / 顶栏生存页签）点进来时先问「继续还是重新开始」 */
   #survpick{position:fixed;inset:0;z-index:76;display:none;align-items:center;justify-content:center;
     background:rgba(4,5,8,.82);backdrop-filter:blur(5px)}
@@ -393,9 +393,9 @@
     #select .rozlist .k .sub{font-size:8px}
     #select .rozlist .k .jobline{display:none}
     #select .foot{flex-wrap:wrap;height:auto;gap:6px;left:10px;right:10px;bottom:10px}
-    .survbar{left:10px;right:10px;bottom:45px;height:14px;padding:0 10px;gap:8px}
+    .survbar{top:50px;left:50%;right:auto;transform:translateX(-50%);height:14px;padding:0 9px;gap:6px}
     .survbar .sb-tag{display:none}
-    .survbar .sb-text{font-size:10px}
+    .survbar .sb-text{font-size:9.5px}
     .namebar{flex:1 1 0;min-width:0;padding:7px 9px}
     .namebar .lineup{display:none}
     .diff{flex:1 1 auto}
@@ -832,7 +832,7 @@
     .topbar .cnt{margin-left:2px;font-size:0;gap:3px}
     .topbar .cnt .chip{font-size:9.5px;padding:3px 6px}
     #padtog{padding:3px 6px;font-size:9.5px}
-    #select .stage{left:8px;right:8px;top:54px;bottom:120px;gap:8px;
+    #select .stage{left:8px;right:8px;top:70px;bottom:120px;gap:8px;
       grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr)}
     #select .panel.p1{grid-column:1;grid-row:1}
     #select .panel.p2{grid-column:2;grid-row:1}
@@ -868,7 +868,8 @@
     #select .rozlist .k .fig{height:24px}
     #select .rozlist .k .sub{display:none}
     #select .foot{left:8px;right:8px;bottom:8px}
-    .survbar{left:8px;right:8px;bottom:45px;height:14px;padding:0 8px}
+    .survbar{top:50px;left:50%;right:auto;transform:translateX(-50%);height:14px;padding:0 9px;gap:6px}
+    .survbar .sb-tag{display:none}
     .survbar .sb-text{font-size:9.5px}
     .namebar{flex:1 1 100%;padding:4px 9px}
     .namebar .ent{display:none}
@@ -896,6 +897,10 @@
      技能面板贴上去，facebar 上提到引擎血条正下方（横屏 canvas 高 412，血条底边 ≈69px）。 */
   @media (max-width:920px) and (max-height:500px){
     #sel-title{font-size:22px}
+    /* 生存进度条：横屏顶部没有空档（topbar 到 56、stage 顶 52），
+       放底部空隙（stage 底 ≈294 与 foot 顶 ≈334 之间）居中悬浮 */
+    .survbar{top:auto;bottom:82px;height:13px;padding:0 8px}
+    .survbar .sb-text{font-size:8.5px}
     #select .stage{top:52px;bottom:104px;left:8px;right:8px;gap:8px;
       grid-template-columns:clamp(150px,24%,190px) minmax(0,1fr) clamp(120px,20%,160px)}
     #select .panel .phead{padding:5px 9px 2px}
@@ -4005,33 +4010,9 @@
     if (CONN.sessionId && q.get('conn') === '1') { p.set('conn', '1'); p.set('session', CONN.sessionId); }
     location.href = location.pathname + '?' + p.toString();
   }
-  // 进度条位置：贴在页脚条正上方（2026-11-30 压缩版：CSS 高 14px / z-index 19）。
-  // 页脚在窄屏会 wrap 变高（namebar 占一行 + 难度/开始占一行），
-  // 所以按它的实际 rect 算，不能写死 bottom。gap 收到 2px 少占面积。
-  function layoutSurvBar() {
-    const bar = document.getElementById('survbar');
-    const foot = document.querySelector('#select .foot');
-    const box = document.querySelector('#select .arcade');   // 定位上下文（#select 内有 padding）
-    if (!bar || !foot || !box) return;
-    const fr = foot.getBoundingClientRect();
-    const br = box.getBoundingClientRect();
-    const gap = 2;
-    // 进度条底边：贴在页脚顶边上方 gap（页脚在窄屏会 wrap 变高，不能写死 bottom）
-    bar.style.bottom = Math.max(2, Math.round(br.bottom - fr.top + gap)) + 'px';
-    // 名单区（.stage）底边抬到进度条上方 —— 条只有 14px 高，按实际顶边让位即可。
-    // ⚠️ 基准值必须来自「清掉内联后的计算样式」—— 媒体查询给的 bottom 各断点不同，
-    // 直接读已抬高过的值会自锁（第二遍判定不需要抬 → 复位 → 又压回去）。
-    const stage = document.querySelector('#select .stage');
-    if (stage) {
-      const inline = stage.style.bottom;
-      stage.style.bottom = '';
-      const base = parseFloat(getComputedStyle(stage).bottom) || 0;
-      const barTop = bar.getBoundingClientRect().top;   // 实际顶边（视口坐标）
-      const need = br.bottom - barTop + gap;            // stage 的 bottom 至少这么大（条高+gap）
-      const want = Math.max(base, need);
-      stage.style.bottom = want > base ? want + 'px' : (inline && parseFloat(inline) > base ? inline : '');
-    }
-  }
+  // 进度条位置：2026-11-30 改为顶部居中悬浮胶囊（纯 CSS 定位，盖在装饰性大标题上），
+  // 不再给页脚/名单区让位 —— layoutSurvBar 保留为空操作（多个调用点无需逐个摘除）。
+  function layoutSurvBar() { /* 位置全交给 CSS；保留函数避免改调用点 */ }
   // 记录进度（胜利进入下一关时调用；失败也记录 best）
   function saveSurvProgress(stage, won) {
     const key = survStoryKey();

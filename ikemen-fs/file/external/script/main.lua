@@ -1177,6 +1177,36 @@ function main.f_commandLine()
 	else
 		table.insert(t_params, 'pausemenu=false')
 	end
+	--[toon] 难度参数透传（2026-11-30）：命令行 quickvs 路径下，
+	-- f_buildLoadStartParams() 的 t 是空表 → addParam("ai", t.ai) 写不进 "ai="，
+	-- 于是 loadStart 收不到 ai → start.f_difficulty() 回落到 config 的
+	-- Options.Difficulty（user-config.ini 里是 5）——**用户选的难度被覆盖成固定 5**。
+	-- 这里把命令行里 -p<n>.ai 的值补进 loadStart 参数，让 f_remapAI 用真实难度。
+	local t_cmdAi = nil
+	for _, v in ipairs(t) do
+		if v.ai and v.ai > 0 then
+			t_cmdAi = v.ai
+			break
+		end
+	end
+	if t_cmdAi then
+		table.insert(t_params, 'ai=' .. tostring(t_cmdAi))
+	end
+	print('[tf-probe] cmdAi=' .. tostring(t_cmdAi) .. ' params=' .. table.concat(t_params, ','))
+	-- 探针2：开打后读回引擎实际 AI 等级（aiLevel() 读当前 debugWC 的 AI 等级）
+	if not main.t_tfAiProbe then
+		main.t_tfAiProbe = true
+		local t_tick = 0
+		thread(function()
+			while true do
+				t_tick = t_tick + 1
+				if t_tick % 120 == 0 then
+					print('[tf-probe2] aiLevel=' .. tostring(aiLevel()))
+				end
+				frame = frame + 1
+			end
+		end)
+	end
 	loadStart(table.concat(t_params, ', '))
 	-- A netplay quick match (-ip) waits for both peers to finish loading, the
 	-- rendezvous start.lua's VS screen makes: without it each peer's delay
