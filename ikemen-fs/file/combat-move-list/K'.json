@@ -1,0 +1,759 @@
+{
+ "charId": "K'",
+ "def": "K'.def",
+ "cmdFile": "command.cmd",
+ "total": 125,
+ "wiredCount": 19,
+ "moves": [
+  {
+   "name": "a",
+   "command": "a",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "b",
+   "command": "b",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "x",
+   "command": "x",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "y",
+   "command": "y",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "z",
+   "command": "z",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "holdback",
+   "command": "/$B",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "hold_x",
+   "command": "/x",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "hold_y",
+   "command": "/y",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "qcb_yx",
+   "command": "~D, DB, B, c+z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcf_yx",
+   "command": "~D, DF, F, c+z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "cld",
+   "command": "~D, D, c+z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dd_ybz",
+   "command": "~D, D, y+b+z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dd_ybz",
+   "command": "~D, D, c+z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcfufd_a",
+   "command": "~B, $D, F, UF, $D, a",
+   "time": 24,
+   "wired": true
+  },
+  {
+   "name": "hcfufd_b",
+   "command": "~B, $D, F, UF, $D, b",
+   "time": 24,
+   "wired": true
+  },
+  {
+   "name": "hcbubd_a",
+   "command": "~F, $D, B, UB, $D, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcbubd_b",
+   "command": "~F, $D, B, UB, $D, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcbhcb_z",
+   "command": "~F, $D, B, F, $D, B, z",
+   "time": 40,
+   "wired": true
+  },
+  {
+   "name": "hcfhcf_z",
+   "command": "~B, $D, F, B, $D, F, z",
+   "time": 40,
+   "wired": true
+  },
+  {
+   "name": "hcbhcb_xy",
+   "command": "~F, $D, B, F, $D, B, x+y",
+   "time": 40,
+   "wired": true
+  },
+  {
+   "name": "hcfhcf_xy",
+   "command": "~B, $D, F, B, $D, F, x+y",
+   "time": 40,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_z",
+   "command": "~D, DF, F, $D, B, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_z",
+   "command": "~D, DB, B, $D, F, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbf_z",
+   "command": "~F, $D, B, F, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfb_z",
+   "command": "~B, $D, F, B, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_xy",
+   "command": "~B, F, B, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_xy",
+   "command": "~F, B, F, z",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcf_xy",
+   "command": "~D, DF, F, D, DF, F, x+y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcb_xy",
+   "command": "~D, DB, B, D, DB, B, x+y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_x",
+   "command": "~B, F, B, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_x",
+   "command": "~F, B, F, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_y",
+   "command": "~B, F, B, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_y",
+   "command": "~F, B, F, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_a",
+   "command": "~D, F, $D, B, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_a",
+   "command": "~D, B, $D, F, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcfhcb_b",
+   "command": "~D, F, $D, B, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "qcbhcf_b",
+   "command": "~D, B, $D, F, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfrqcf_a",
+   "command": "~B, DB, F, DF, D, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfrqcf_a",
+   "command": "~B, D, F, D, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbrqcb_a",
+   "command": "~F, DF, B, DB, D, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbrqcb_a",
+   "command": "~F, D, B, D, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfrqcf_b",
+   "command": "~B, DB, F, DF, D, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfrqcf_b",
+   "command": "~B, D, F, D, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbrqcb_b",
+   "command": "~F, DF, B, DB, D, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbrqcb_b",
+   "command": "~F, D, B, D, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcf_x",
+   "command": "~D, DF, F, D, DF, F, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcf_y",
+   "command": "~D, DF, F, D, DF, F, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcb_x",
+   "command": "~D, DB, B, D, DB, B, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcb_y",
+   "command": "~D, DB, B, D, DB, B, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcf_a",
+   "command": "~D, DF, F, D, DF, F, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcf_b",
+   "command": "~D, DF, F, D, DF, F, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcb_a",
+   "command": "~D, DB, B, D, DB, B, a",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "2qcb_b",
+   "command": "~D, DB, B, D, DB, B, b",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "rnqd",
+   "command": "~D, DF, x+y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "rdp_a",
+   "command": "~B, D, DB, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "rdp_b",
+   "command": "~B, D, DB, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dp_a",
+   "command": "~F, D, DF, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dp_b",
+   "command": "~F, D, DF, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dp_y",
+   "command": "~F, D, DF, y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dp_x",
+   "command": "~F, D, DF, x",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "dp_z",
+   "command": "~F, D, DF, z",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "rdp_y",
+   "command": "~B, D, DB, y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "rdp_x",
+   "command": "~B, D, DB, x",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcbf_p",
+   "command": "~F, D, B, F, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcbf_p",
+   "command": "~F, D, B, F, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfb_p",
+   "command": "~F, D, B, F, y",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcfb_p",
+   "command": "~F, D, B, F, x",
+   "time": 30,
+   "wired": true
+  },
+  {
+   "name": "hcb_a",
+   "command": "~F, D, B, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcb_b",
+   "command": "~F, D, B, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcf_a",
+   "command": "~B, D, F, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcf_b",
+   "command": "~B, D, F, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcb_x",
+   "command": "~F, D, B, x",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "hcb_y",
+   "command": "~F, D, B, y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcb_x",
+   "command": "~D, DB, B, x",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcb_y",
+   "command": "~D, DB, B, y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcf_a",
+   "command": "~D, DF, F, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcf_b",
+   "command": "~D, DF, F, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcb_a",
+   "command": "~D, DB, B, a",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcb_b",
+   "command": "~D, DB, B, b",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcf_x",
+   "command": "~D, DF, F, x",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "qcf_y",
+   "command": "~D, DF, F, y",
+   "time": 20,
+   "wired": true
+  },
+  {
+   "name": "BB",
+   "command": "~B, B",
+   "time": 5,
+   "wired": true
+  },
+  {
+   "name": "recovery",
+   "command": "x+a",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "recovery",
+   "command": "c",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "knock",
+   "command": "y+b",
+   "time": 10,
+   "wired": true
+  },
+  {
+   "name": "down_a",
+   "command": "/$D,a",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "down_b",
+   "command": "/$D,b",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "recovery2",
+   "command": "x+a",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "recovery2",
+   "command": "c",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "holdfwd",
+   "command": "/$F",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "holdup",
+   "command": "/$U",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "holddown",
+   "command": "/$D",
+   "time": 1,
+   "wired": true
+  },
+  {
+   "name": "hijump",
+   "command": "~$D, $U",
+   "time": 18,
+   "wired": true
+  },
+  {
+   "name": "c",
+   "command": "c",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "charge",
+   "command": "/$c",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_a",
+   "command": "/a",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_b",
+   "command": "/b",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_c",
+   "command": "/c",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_z",
+   "command": "/z",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "charge",
+   "command": "x+y+a",
+   "time": 10,
+   "wired": false
+  },
+  {
+   "name": "roll",
+   "command": "x+a",
+   "time": 3,
+   "wired": false
+  },
+  {
+   "name": "a2",
+   "command": "a",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "b2",
+   "command": "b",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "c2",
+   "command": "c",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "x2",
+   "command": "x",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "y2",
+   "command": "y",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "z2",
+   "command": "z",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "holdback2",
+   "command": "/$B",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_a2",
+   "command": "/a",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_b2",
+   "command": "/b",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_c2",
+   "command": "/c",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_x2",
+   "command": "/x",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_y2",
+   "command": "/y",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_z2",
+   "command": "/z",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "start",
+   "command": "s",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "up",
+   "command": "U",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_start",
+   "command": "/s",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "FF",
+   "command": "~F, F",
+   "time": 10,
+   "wired": false
+  },
+  {
+   "name": "hop",
+   "command": "D,D",
+   "time": 10,
+   "wired": false
+  },
+  {
+   "name": "chargedhijump",
+   "command": "~13$D, $U",
+   "time": null,
+   "wired": false
+  },
+  {
+   "name": "start2",
+   "command": "s",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "holdfwd2",
+   "command": "/$F",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "holdup2",
+   "command": "/$U",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "holddown2",
+   "command": "/$D",
+   "time": 1,
+   "wired": false
+  },
+  {
+   "name": "hold_start2",
+   "command": "/s",
+   "time": 1,
+   "wired": false
+  }
+ ]
+}
