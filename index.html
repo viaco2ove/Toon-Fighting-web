@@ -61,6 +61,11 @@
   #home .conn .dot{width:8px;height:8px;border-radius:50%;background:#5d687a;flex-shrink:0}
   #home .conn .dot.on{background:#2ecc71;box-shadow:0 0 8px #2ecc71}
   #home .conn .dot.off{background:#f85149}
+  #home .conn .rebtn{cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:700;margin-left:8px;
+    padding:4px 12px;border-radius:14px;border:1px solid #2a3346;background:rgba(17,20,27,.6);
+    color:var(--dim);letter-spacing:.08em;transition:color .15s,border-color .15s}
+  #home .conn .rebtn:hover{color:var(--gold);border-color:#5a4a28}
+  #home .conn .rebtn:active{transform:translateY(1px)}
   #home .card{background:rgba(17,20,27,.88);border:1px solid var(--line);border-radius:14px;
     padding:20px 22px;margin-bottom:14px}
   #home .row-t{display:flex;align-items:center;gap:10px;margin-bottom:12px}
@@ -1106,7 +1111,7 @@
   <div class="stage">
     <div class="brand">
       <h1>TOON·<i>FIGHTING</i></h1>
-      <div class="conn"><span class="dot" id="home-conn-dot"></span><span id="home-conn-text">联动检测中…</span></div>
+      <div class="conn"><span class="dot" id="home-conn-dot"></span><span id="home-conn-text">联动检测中…</span><button class="rebtn" id="home-refresh" title="刷新页面" onclick="location.reload()">&#10227; 刷新</button></div>
     </div>
     <div class="card">
       <div class="row-t"><b>当前故事</b><span class="lnk" id="home-story-link">从会话列表切换 ›</span></div>

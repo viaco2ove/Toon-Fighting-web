@@ -330,13 +330,122 @@ function lz5(src, n) {
 }
 
 // SFFv2：格式 0=raw 1=链接 2=RLE8 3=RLE5 4=LZ5 10=索引PNG 11/12=真彩PNG（压缩/PNG 数据带 4 字节长度前缀）
+//
+// 格式 10/11/12（2026-11-29 解锁）：精灵数据段就是一张完整 PNG 文件（4 字节长度前缀 +
+// PNG 字节）。赦夜/通天/黑塔三条 KFM 管线（sheye-v2-merge 等）全部产 format 11 真半透明
+// 精灵——此前直接抛错导致这三包在 PC 端 /api/anim、/api/pose、/api/portrait 全部解不出，
+// 选人屏 hero 区落黑块杂色。PNG→RGBA 用纯 JS 解码器 decodePngRgba（zlib inflate +
+// 反 filter，node:zlib 同步 API，零外部依赖——sharp 是异步的，而 spriteRgba 全链同步，
+// 改 async 会牵动 serve.cjs 多处；解码结果按 ofs 缓存，同一精灵反复取色不再重复解）。
+const zlib = require('zlib');
+const _pngCache = new Map();          // sp.ofs → {w,h,px(Uint8Array RGBA)} | null（解失败也缓存，防反复试）
+function decodePngRgba(pngBytes) {
+  // PNG 签名 8 字节 + IHDR 必须在前
+  if (pngBytes.length < 33 || pngBytes[0] !== 0x89 || pngBytes[1] !== 0x50) throw new Error('不是 PNG 数据');
+  const u32 = (o) => pngBytes.readUInt32BE(o);
+  let w = 0, h = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  const idat = [];
+  let palette = null, trns = null;
+  let off = 8;
+  while (off + 8 <= pngBytes.length) {
+    const len = u32(off);
+    const type = pngBytes.toString('ascii', off + 4, off + 8);
+    const data = pngBytes.subarray(off + 8, off + 8 + len);
+    if (type === 'IHDR') {
+      w = u32(off + 8); h = u32(off + 12);
+      bitDepth = data[8]; colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'PLTE') {
+      palette = Buffer.from(data);
+    } else if (type === 'tRNS') {
+      trns = Buffer.from(data);
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') break;
+    off += 12 + len;
+  }
+  if (!w || !h) throw new Error('PNG 头无效');
+  if (interlace) throw new Error('不支持隔行 PNG');
+  if (bitDepth !== 8) throw new Error('不支持 ' + bitDepth + ' 位深 PNG');
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
+  if (!channels) throw new Error('不支持色型 ' + colorType);
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const stride = w * channels;
+  const px = new Uint8Array(w * h * 4);
+  const prevRow = new Uint8Array(stride);
+  const curRow = new Uint8Array(stride);
+  let p = 0;
+  for (let y = 0; y < h; y++) {
+    if (p >= raw.length) throw new Error('PNG 数据不足');
+    const ft = raw[p++];
+    curRow.set(raw.subarray(p, p + stride), 0);
+    p += stride;
+    // 反 filter（PNG spec 6.3）：None/Sub/Up/Average/Paeth
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? curRow[x - channels] : 0;
+      const b = prevRow[x];
+      const c = x >= channels ? prevRow[x - channels] : 0;
+      if (ft === 1) curRow[x] = (curRow[x] + a) & 255;
+      else if (ft === 2) curRow[x] = (curRow[x] + b) & 255;
+      else if (ft === 3) curRow[x] = (curRow[x] + ((a + b) >> 1)) & 255;
+      else if (ft === 4) {
+        const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+        const pr = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+        curRow[x] = (curRow[x] + pr) & 255;
+      }
+    }
+    const dRow = y * w * 4;
+    if (colorType === 6) {
+      for (let x = 0; x < w * 4; x++) px[dRow + x] = curRow[x];
+    } else if (colorType === 2) {
+      for (let x = 0; x < w; x++) {
+        px[dRow + x * 4] = curRow[x * 3]; px[dRow + x * 4 + 1] = curRow[x * 3 + 1];
+        px[dRow + x * 4 + 2] = curRow[x * 3 + 2]; px[dRow + x * 4 + 3] = 255;
+      }
+    } else if (colorType === 3) {
+      for (let x = 0; x < w; x++) {
+        const idx = curRow[x];
+        px[dRow + x * 4] = palette ? palette[idx * 3] : 0;
+        px[dRow + x * 4 + 1] = palette ? palette[idx * 3 + 1] : 0;
+        px[dRow + x * 4 + 2] = palette ? palette[idx * 3 + 2] : 0;
+        px[dRow + x * 4 + 3] = (trns && idx < trns.length) ? trns[idx] : 255;
+      }
+    } else if (colorType === 0) {
+      for (let x = 0; x < w; x++) {
+        px[dRow + x * 4] = px[dRow + x * 4 + 1] = px[dRow + x * 4 + 2] = curRow[x];
+        px[dRow + x * 4 + 3] = 255;
+      }
+    } else if (colorType === 4) {
+      for (let x = 0; x < w; x++) {
+        px[dRow + x * 4] = px[dRow + x * 4 + 1] = px[dRow + x * 4 + 2] = curRow[x * 2];
+        px[dRow + x * 4 + 3] = curRow[x * 2 + 1];
+      }
+    }
+    prevRow.set(curRow);
+  }
+  return { w, h, px };
+}
 function decodeV2(buf, sp, sff) {
   const w = sp.w, h = sp.hh;
   if (sp.format === 0) {
     const px = buf.slice(sp.ofs, sp.ofs + sp.size);
     return { w, h, px, depth: sp.depth, pal: paletteOfIndex(sff, sp.pal) };
   }
-  if (sp.format >= 10) throw new Error('SFFv2 PNG 精灵（格式 ' + sp.format + '）暂不支持作为头像来源');
+  if (sp.format >= 10) {
+    // PNG 精灵：数据段 4 字节长度前缀 + PNG 文件字节。解出 RGBA 直接走 depth 32。
+    let img = _pngCache.get(sp.ofs);
+    if (img === undefined) {
+      try { img = decodePngRgba(buf.subarray(sp.ofs + 4, sp.ofs + sp.size)); }
+      catch (e) { img = null; console.warn('[sff] PNG 精灵解码失败 g' + sp.group + ',' + sp.index + ': ' + e.message); }
+      _pngCache.set(sp.ofs, img);
+    }
+    if (!img) throw new Error('PNG 精灵解码失败');
+    if (img.w !== w || img.h !== h) {
+      // PNG 尺寸与目录声明不一致时以 PNG 为准（v2 管线写包时二者应一致，不一致属异常）
+      return { w: img.w, h: img.h, px: img.px, depth: 32, pal: null };
+    }
+    return { w, h, px: img.px, depth: 32, pal: null };
+  }
   const src = buf.subarray(sp.ofs + 4, sp.ofs + sp.size);
   const n = w * h;
   const dec = { 2: rle8, 3: rle5, 4: lz5 }[sp.format];
