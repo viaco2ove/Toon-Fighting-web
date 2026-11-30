@@ -1,0 +1,121 @@
+// boot 主链（旧 index.html l.7223-7306 原样平移）：
+// user-config.ini 注入 → 资产集挂载 → VFS init → auto=1 直启 / 主界面分发
+import { useAppStore } from '../stores/app.js';
+import { useSettingsStore } from '../stores/settings.js';
+import { usePackStore } from '../stores/pack.js';
+import { useSurvStore } from '../stores/surv.js';
+import { useConnStore } from '../stores/conn.js';
+import { shared } from '../state/shared.js';
+
+const MODES = ['practice', 'versus', 'survival'];
+
+/** boot 进度条（#boot .bar/.pct/#stage-text）—— 旧 progress() 口径 */
+export function bootProgress(pct, text) {
+  const bar = document.getElementById('bar');
+  const p = document.getElementById('pct');
+  const st = document.getElementById('stage-text');
+  if (bar) bar.style.width = pct + '%';
+  if (p) p.textContent = Math.round(pct) + '%';
+  if (st) st.textContent = text || '';
+}
+
+export async function boot() {
+  const app = useAppStore();
+  const settings = useSettingsStore();
+  const pack = usePackStore();
+  const surv = useSurvStore();
+  const q = new URLSearchParams(location.search);
+
+  try {
+    // [toon-vue] dist 页在 /dist/ 下，vfs.js 兜底层相对路径要指回站点根
+    if (location.pathname.includes('/dist/')) globalThis.__tfVfsBase = '/ikemen-fs/file/';
+    settings.load();
+    surv.load();
+
+    // ① 设置注入（必须在 ikemenVfsInit 之前 —— overlay 在其内部装载）
+    try {
+      await window.ikemenMods.add('save/user-config.ini',
+        new TextEncoder().encode(settings.buildConfigIni()));
+    } catch (e) {
+      console.warn('[settings] user-config.ini 注入失败，本次按引擎默认配置启动', e);
+    }
+
+    // ② 资产集挂载（零拷贝，引擎启动会立刻读 select.def/角色包）
+    await pack.load();
+    const want0 = q.get('pack') || localStorage.getItem('toonfight:pack-v1') || '';
+    if (want0) {
+      bootProgress(1, '挂载资产集');
+      const found = pack.list.find((x) => x.dir === want0 || x.id === want0);
+      if (found) await pack.usePack(found.dir);
+    }
+
+    // ③ VFS 初始化（预载 main.lua + config）
+    bootProgress(2, '浏览资源清单');
+    let vfsDone = false;
+    const n = await window.ikemenVfsInit('/ikemen-fs/manifest.json', [
+      'external/script/main.lua',
+      'save/config.json',
+    ], (got, total) => {
+      if (vfsDone) return;
+      bootProgress(2 + 26 * Math.min(1, got / (total || 1)),
+        `预载资源 ${(got / 1e6).toFixed(1)} / ${((total || 0) / 1e6).toFixed(0)} MB`);
+    });
+    vfsDone = true;
+    bootProgress(30, `清单就绪（${n} 个文件）`);
+
+    // ④ 屏幕分发：?auto=1 直启 / ?mode= 选人 / 主界面
+    if (q.get('auto') === '1') {
+      app.screen = 'battle';
+      await autoStart(q);
+      return;
+    }
+    const m = q.get('mode');
+    if (m && MODES.includes(m)) {
+      shared.MODE = m;
+      app.screen = 'select';
+    } else {
+      app.screen = 'home';
+    }
+    // 选人池构建（旧版 openSelect → buildPool）：进选人屏前 POOL 必须就绪
+    if (app.screen === 'select') {
+      const { buildPool } = await import('./useSelectLogic.js');
+      buildPool();
+    }
+
+    // ⑤ 探针观测点（回归探针依赖，口径同旧版；boot 主链在这挂，appStore.boot 已废弃）
+    window.__tfPackDir = () => pack.curDir;
+    window.__tfConn = useConnStore();
+    // 收起加载屏（旧 l.7288：bootEl.classList.add('done')）
+    const bootEl = document.getElementById('boot');
+    if (bootEl) bootEl.classList.add('done');
+  } catch (e) {
+    console.error('[boot] 异常', e);
+    const err = document.getElementById('err');
+    if (err) err.textContent = '启动失败：' + (e && e.message || e);
+  }
+}
+
+/** ?auto=1 直启（旧 l.7259-7285 口径）：生存续关编队恢复 / 普通 p1/p2 直启 */
+async function autoStart(q) {
+  const pack = usePackStore();
+  const a = q.get('ai');
+  // 旧版 MODE 在顶层按 q 解析（auto 分支也在其后）——这里补上，否则
+  // ?auto=1&mode=practice 的 bmenu 假人区/难度口径全落到 versus 默认
+  const m = q.get('mode');
+  if (m && MODES.includes(m)) shared.MODE = m;
+  const MODE = shared.MODE;
+  const { beginMatch } = await import('./beginMatch.js');
+  if (MODE === 'survival') {
+    const team = [q.get('p1'), q.get('p1a'), q.get('p1b')].filter(Boolean);
+    const { preloadSurvival, survEnemies, survAiNow } = await import('./survival.js');
+    await preloadSurvival();
+    const p1 = team.length ? team : ['Lin'];
+    const p2 = survEnemies(p1).map((e) => e.id);
+    const ai = a === null ? survAiNow() : Number(a);
+    await beginMatch(p1, p2, ai);
+    return;
+  }
+  const p1 = q.get('p1') || 'Lin';
+  const p2 = q.get('p2') || 'Hinako';
+  await beginMatch([p1], [p2], a === null ? 0 : Number(a));
+}

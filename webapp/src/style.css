@@ -1,0 +1,1138 @@
+
+  :root{
+    --bg:#07080b; --panel:#11141b; --line:#262c38;
+    --txt:#e7ecf3; --dim:#8b96a8; --hot:#ff3b30; --gold:#ffc233; --cyan:#3ad1ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;
+    font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;color:var(--txt)}
+  /* 深色主题常显滚动条：Win11 的 Edge 默认悬浮式滚动条，静止时会整个隐藏，
+     绑定列表/设置页这类长列表看起来就像「缺了滚动条」——全局改成细条常显 */
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:rgba(10,12,18,.4)}
+  ::-webkit-scrollbar-thumb{background:#2a3346;border-radius:5px;border:2px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:#3b4557;background-clip:content-box}
+  ::-webkit-scrollbar-corner{background:transparent}
+  *{scrollbar-width:thin;scrollbar-color:#2a3346 rgba(10,12,18,.4)}
+  canvas{display:block}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+  #ikemen-canvas{width:100%;height:100%;object-fit:contain;
+    image-rendering:pixelated;image-rendering:crisp-edges;opacity:0;transition:opacity .35s}
+  #ikemen-canvas.on{opacity:1}
+
+  /* ---------- 加载屏 ---------- */
+  #boot{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:22px;background:
+    radial-gradient(1200px 600px at 50% 0%,#171b24 0%,#07080b 70%)}
+  #boot.done{display:none}
+  #boot .logo{font-size:44px;font-weight:900;letter-spacing:.14em;line-height:1}
+  #boot .logo span{color:var(--hot)}
+  #boot .sub{color:var(--dim);letter-spacing:.3em;font-size:12px}
+  .bar{width:min(560px,72vw);height:6px;border-radius:3px;background:#1b2029;overflow:hidden;
+    box-shadow:0 0 0 1px #2a3140 inset}
+  .bar>i{display:block;height:100%;width:0;border-radius:3px;
+    background:linear-gradient(90deg,#ff3b30,#ffc233);transition:width .25s}
+  #boot .state{color:var(--dim);font-size:13px;letter-spacing:.06em;min-height:1.4em}
+  #boot .pct{color:var(--gold);font-weight:700;font-variant-numeric:tabular-nums}
+  #boot .err{color:#ff7b72;max-width:min(560px,72vw);text-align:center;white-space:pre-wrap;font-size:13px}
+
+  /* ---------- 主界面（原型 home.html 同款：stage 760 + brand 行 + 三卡 + 一行四钮） ---------- */
+  /* 小屏：内容超高时必须能滚。flex-start + stage 的 margin:auto 做到
+     「内容少时垂直居中、内容多时从顶部开始且一路滚到底」；
+     旧的 center + 无 overflow 会把首尾裁掉且完全滚不动。
+     env() 兜底浏览器/刘海屏；APK 内 WebView 已由原生避开状态栏，这里读到 0。 */
+  #home{position:fixed;inset:0;z-index:40;display:none;
+    align-items:flex-start;justify-content:center;
+    padding:calc(32px + env(safe-area-inset-top,0px)) 32px calc(32px + env(safe-area-inset-bottom,0px));
+    overflow-y:auto;-webkit-overflow-scrolling:touch;
+    background:radial-gradient(1100px 640px at 75% -12%,#101a2a 0%,#07080b 62%)}
+  #home.on{display:flex}
+  #home .stage{width:min(760px,100%);margin:auto 0}
+  #home .brand{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:26px}
+  #home .brand h1{font-size:22px;font-weight:900;letter-spacing:.34em}
+  #home .brand h1 i{font-style:normal;color:var(--gold)}
+  #home .conn{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim)}
+  #home .conn .dot{width:8px;height:8px;border-radius:50%;background:#5d687a;flex-shrink:0}
+  #home .conn .dot.on{background:#2ecc71;box-shadow:0 0 8px #2ecc71}
+  #home .conn .dot.off{background:#f85149}
+  #home .card{background:rgba(17,20,27,.88);border:1px solid var(--line);border-radius:14px;
+    padding:20px 22px;margin-bottom:14px}
+  #home .row-t{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #home .row-t b{font-size:13px;letter-spacing:.22em;color:var(--dim)}
+  #home .lnk{font-size:12px;color:var(--cyan);margin-left:auto;cursor:pointer}
+  #home .storyval{display:flex;align-items:center;gap:12px}
+  #home .storyval .nm{font-size:19px;font-weight:900;letter-spacing:.06em;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #home .storyval .nm.free{color:var(--dim);font-weight:400;font-size:15px}
+  #home .sw{margin-left:auto;font-family:inherit;font-size:12px;color:var(--gold);flex-shrink:0;
+    border:1px solid #4d3d12;background:rgba(255,194,51,.08);padding:7px 16px;border-radius:8px;cursor:pointer}
+  #home .sw:hover{background:rgba(255,194,51,.16)}
+  #home .pack{display:flex;gap:10px;align-items:center;cursor:pointer;min-width:0}
+  #home .pack .pn{font-size:14px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  #home .pack .pn.free{color:var(--dim);font-weight:400}
+  #home .pack .pv{font-size:11px;color:var(--dim);white-space:nowrap}
+  #home .pack .ch{margin-left:auto;font-size:12px;color:var(--cyan);flex-shrink:0;white-space:nowrap}
+  #home .pack .ch.act{border-bottom:1px dashed rgba(58,209,255,.5)}
+  #home .pack .ch.act:hover{border-bottom-color:var(--cyan)}
+  #home .packstat{margin-top:9px;font-size:11.5px;line-height:1.7;color:var(--dim);word-break:break-all}
+  #home .packstat.ok{color:#7ee2a8}
+  #home .packstat.warn{color:var(--gold)}
+  #home .packstat.err{color:#ffb4ad}
+  #home .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+  @media (max-width:640px){#home .btns{grid-template-columns:repeat(2,1fr)}}
+  .modebtn{cursor:pointer;font-family:inherit;font-size:15px;font-weight:900;letter-spacing:.3em;text-indent:.3em;
+    padding:20px 0;border-radius:12px;border:1px solid var(--line);color:var(--txt);
+    background:linear-gradient(180deg,#141926,#0e1118);transition:.16s}
+  .modebtn small{display:block;margin-top:6px;font-size:10px;font-weight:400;letter-spacing:.2em;
+    color:var(--dim);text-indent:0}
+  .modebtn.versus{border-color:#3a2226}
+  .modebtn.survival{border-color:#2b3a22}
+  .modebtn:hover{border-color:var(--hot);color:#fff;box-shadow:0 6px 18px rgba(255,59,48,.15);transform:translateY(-2px)}
+
+  /* ---------- 选人屏（街机 KOF 风） ---------- */
+  #select{position:fixed;inset:0;z-index:40;display:none;padding:14px;color:#f2ecdf;background:#000;
+    font-family:'Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}
+  #select.on{display:block}
+  #select .arcade{position:relative;width:100%;height:100%;border-radius:6px;overflow:hidden;
+    background:linear-gradient(180deg,#e8b8a8 0%,#d89484 18%,#b96a62 42%,#8a4a48 62%,#5a3236 82%,#3a2026 100%)}
+  #select .arcade::before{content:'';position:absolute;inset:0;pointer-events:none;background:
+    radial-gradient(420px 130px at 18% 78%,rgba(255,240,235,.5),transparent 70%),
+    radial-gradient(520px 150px at 55% 84%,rgba(255,240,235,.42),transparent 70%),
+    radial-gradient(460px 140px at 88% 80%,rgba(255,240,235,.35),transparent 70%),
+    radial-gradient(700px 200px at 40% 96%,rgba(255,245,240,.3),transparent 70%)}
+  #select .arcade::after{content:'';position:absolute;top:0;left:0;right:0;height:64px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(30,20,18,.9),rgba(60,36,32,.55) 60%,transparent)}
+  #sel-title{position:absolute;top:8px;left:50%;transform:translateX(-50%) skewX(-6deg);z-index:5;margin:0;
+    font-size:42px;font-weight:900;letter-spacing:.06em;font-style:italic;white-space:nowrap;
+    background:linear-gradient(180deg,#f8f4ea 0%,#cfc6b8 38%,#8a8074 50%,#e8e2d6 56%,#6a6258 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(2px 3px 0 rgba(0,0,0,.55)) drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+  /* 左上菜单 */
+  #menuwrap{position:absolute;top:12px;left:14px;z-index:20}
+  #menuwrap .menubtn{cursor:pointer;font-family:inherit;font-size:12px;font-weight:900;letter-spacing:.22em;
+    padding:9px 20px;border-radius:7px;border:1px solid rgba(255,255,255,.4);background:rgba(8,8,14,.72);
+    color:#fff;backdrop-filter:blur(3px)}
+  #menuwrap .menubtn:hover{border-color:var(--cyan)}
+  .menudd{position:absolute;top:44px;left:0;display:none;flex-direction:column;gap:6px;min-width:180px;
+    background:rgba(8,8,14,.88);border:1px solid rgba(255,255,255,.3);border-radius:10px;padding:10px;backdrop-filter:blur(4px)}
+  .menudd.open{display:flex}
+  .menudd button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:800;letter-spacing:.1em;text-align:left;
+    padding:9px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);
+    color:#f0e6da;transition:.12s}
+  .menudd button:hover{border-color:var(--gold);color:#fff;background:rgba(255,194,51,.12)}
+  /* 顶部模式 / 人数 */
+  .topbar{position:absolute;top:12px;left:150px;right:14px;z-index:15;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .topbar .tb{cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:800;letter-spacing:.1em;padding:6px 16px;
+    border-radius:16px;border:1px solid rgba(255,255,255,.3);background:rgba(10,10,14,.55);color:#f0e6da;backdrop-filter:blur(2px)}
+  .topbar .tb.on{border-color:var(--hot);color:#fff;background:rgba(180,40,30,.4)}
+  .topbar .cnt{margin-left:10px;display:flex;gap:6px;align-items:center;font-size:11px;color:#f0e6da}
+  .chip{cursor:pointer;font-family:inherit;font-size:10.5px;font-weight:800;padding:5px 12px;border-radius:14px;
+    display:inline-flex;gap:5px;align-items:center;border:1px solid rgba(255,255,255,.35);
+    background:rgba(10,10,14,.5);color:#e8ddd2;transition:.12s}
+  .chip:hover{border-color:var(--gold);color:#fff}
+  .chip.on{border-color:var(--hot);color:#fff;background:rgba(180,40,30,.4);box-shadow:0 0 8px rgba(255,59,48,.5)}
+  .chip .mini{width:16px;height:16px;border-radius:4px;font-size:9px;display:flex;align-items:center;justify-content:center;
+    font-weight:900;color:#fff;overflow:hidden}
+  .chip .mini img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+  .chip .ord{color:var(--gold)}
+  /* ---------------- 三栏选人（对齐 prototype/select.html《选人.md》） ---------------- */
+  #select .stage{position:absolute;top:76px;bottom:96px;left:14px;right:14px;z-index:10;display:grid;
+    grid-template-columns:clamp(168px,21%,320px) minmax(0,1fr) clamp(140px,19%,290px);gap:14px}
+  #select .panel{position:relative;display:flex;flex-direction:column;min-width:0;border-radius:6px;overflow:hidden;
+    background:linear-gradient(160deg,rgba(55,38,44,.72),rgba(14,11,16,.86));border:1px solid rgba(255,255,255,.34);
+    box-shadow:0 12px 30px rgba(0,0,0,.35)}
+  #select .panel.p1{clip-path:polygon(0 0,100% 0,92% 100%,0 100%)}
+  #select .panel.p2{clip-path:polygon(8% 0,100% 0,100% 100%,0 100%)}
+  #select .panel .phead{display:flex;align-items:center;gap:8px;padding:10px 14px 6px}
+  #select .panel.p1 .phead{padding-right:34px}
+  #select .panel.p2 .phead{padding-left:34px}
+  #select .panel .title{font-size:10px;letter-spacing:.16em;color:#ffe9e0;font-weight:800;text-shadow:0 1px 3px #000;white-space:nowrap}
+  .swp{margin-left:auto;cursor:pointer;font-family:inherit;font-size:10.5px;font-weight:900;letter-spacing:.06em;padding:4px 10px;
+    border-radius:14px;border:1px solid rgba(255,255,255,.4);background:rgba(10,10,14,.5);color:var(--cyan);white-space:nowrap}
+  .swp:hover{color:#fff;border-color:var(--cyan)}
+  /* 出场位（含出场序号） */
+  #select .slots{display:flex;gap:8px;padding:0 14px 8px}
+  #select .panel.p2 .slots{padding-left:24px}
+  #select .slot{position:relative;width:clamp(54px,6.2vw,86px);flex:0 0 auto;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:center;
+    padding:5px 4px 4px;border-radius:8px;border:1px solid rgba(255,255,255,.26);background:rgba(8,8,14,.42)}
+  #select .slot.on{border-color:var(--hot);box-shadow:0 0 10px rgba(255,59,48,.45);background:rgba(180,40,30,.28)}
+  #select .slot .th{width:100%;height:clamp(54px,6.2vw,86px);border-radius:5px;overflow:hidden;display:flex;align-items:center;justify-content:center;
+    background:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 6px,rgba(0,0,0,.18) 6px 12px);border:1px solid rgba(255,255,255,.28);
+    font-weight:900;color:rgba(255,255,255,.4)}
+  #select .slot .th img{width:auto;height:100%;object-fit:cover;object-position:top center;display:block}
+  #select .slot .lb{font-size:9px;color:#ffe9e0;letter-spacing:.04em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #select .slot .od{position:absolute;top:-6px;left:-4px;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;
+    font-size:9.5px;font-weight:900;color:#241a06;background:linear-gradient(180deg,#ffe08a,#e2a308);box-shadow:0 2px 6px rgba(0,0,0,.45);z-index:2}
+  /* 大头像 + 铭牌 */
+  #select .portrait{position:relative;flex:1;min-height:0;margin:0 12px;border:2px solid rgba(255,255,255,.6);border-radius:4px;overflow:hidden;
+    background:#0b0b12}
+  #select .portrait img,#select .portrait canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;display:block}
+  #select .portrait canvas{image-rendering:pixelated;
+    filter:drop-shadow(0 10px 12px rgba(0,0,0,.5))}
+  #select .portrait::after{content:'';position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,0,0,.18),transparent 30%,transparent 55%,rgba(6,6,10,.92))}
+  #select .plate{position:absolute;left:0;right:0;bottom:0;padding:8px 12px 10px;z-index:2}
+  #select .plate .nm{font-size:clamp(18px,2.4vw,30px);font-weight:900;letter-spacing:.02em;line-height:1.05;
+    background:linear-gradient(180deg,#fdf8ec 0%,#d8cfc0 40%,#8a8074 52%,#efe9dc 58%,#5a5248 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;font-style:italic;
+    filter:drop-shadow(2px 3px 0 rgba(0,0,0,.6));transform:skewX(-6deg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .plate .jobs{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+  #select .plate .ent{font-size:11px;color:var(--cyan);font-family:Consolas,monospace;white-space:nowrap}
+  #select .plate .job{font-size:9.5px;letter-spacing:.12em;color:var(--gold);border:1px solid rgba(255,194,51,.55);border-radius:12px;padding:1.5px 9px;white-space:nowrap}
+  #select .portrait .vacant{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:1;
+    background:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 10px,rgba(0,0,0,.22) 10px 20px)}
+  #select .portrait .vacant .q{font-size:46px;font-weight:900;color:rgba(255,255,255,.55)}
+  #select .portrait .vacant .t{font-size:11px;color:#ffe9e0;letter-spacing:.1em}
+  /* 面板底部信息 */
+  #select .meta{padding:9px 14px 12px;display:flex;flex-direction:column;gap:5px;font-size:11.5px}
+  #select .meta .row{display:flex;justify-content:space-between;gap:6px;color:#f0e6da;white-space:nowrap;min-width:0}
+  #select .meta .k{color:#c8b8b0;letter-spacing:.06em;font-size:10px;flex:none}
+  #select .meta .v{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;text-align:right}
+  #select .meta .v.ent{font-family:Consolas,monospace;color:var(--cyan);font-weight:700}
+  /* 中栏：2 · MUGEN 角色 */
+  #select .mid{display:flex;flex-direction:column;min-width:0;min-height:0;gap:8px}
+  /* 阶段条 / 确定队员（两段式） */
+  .phasebar{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:20px;font-size:10px;letter-spacing:.08em;color:#ffe9e0}
+  .phasebar span{display:flex;align-items:center;gap:4px;padding:0 7px;height:18px;border-radius:9px;
+    background:rgba(10,8,18,.55);border:1px solid rgba(255,255,255,.16);opacity:.5;white-space:nowrap}
+  .phasebar span.on{opacity:1;border-color:#ffd76a;color:#ffe487;box-shadow:0 0 0 1px rgba(255,215,106,.25)}
+  .phasebar span.done{opacity:1;border-color:rgba(120,240,170,.6);color:#b9ffd2}
+  .phasebar em{font-style:normal;opacity:.6}
+  .okbtn{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;width:calc(100% - 26px);margin:2px 13px 8px;
+    height:26px;font-family:inherit;cursor:pointer;border-radius:4px;font-size:11px;letter-spacing:.12em;
+    color:#1a1200;background:linear-gradient(180deg,#ffe487,#d8a12e);border:1px solid rgba(60,40,0,.55);
+    box-shadow:0 1px 0 rgba(255,255,255,.35) inset}
+  .okbtn b{font-size:12px}
+  .okbtn i{font-style:normal;font-size:9px;opacity:.6;letter-spacing:.04em}
+  .okbtn.off{color:#c6c0b0;background:linear-gradient(180deg,#4a4550,#2c2933);border-color:rgba(255,255,255,.16)}
+  .okbtn.cancel{color:#ffe9e0;background:linear-gradient(180deg,#5a2230,#341018);border-color:rgba(255,120,140,.45)}
+  .okbtn.cancel b{color:#ffd0d8}
+  .okbtn:disabled{opacity:.4;cursor:default}
+  #select .panel.locked .slots,#select .panel.locked .okbtn,#select .panel.locked .swp,#select .panel.locked .portrait{opacity:.5}
+  #select .panel.idle{filter:saturate(.55) brightness(.82)}
+  #select .panel.active{border-color:rgba(255,215,106,.65);box-shadow:0 0 0 1px rgba(255,215,106,.3) inset}
+  /* 生存模式：对手面板变系统随机 */
+  #select .panel.p2.sysrand .portrait img{filter:grayscale(1) brightness(.55) contrast(1.1)}
+  #select .panel.p2.sysrand .plate .nm{opacity:.45}
+  #select .surnote{display:none;padding:0 14px 10px;font-size:10px;line-height:1.7;color:#ffe9e0}
+  #select .panel.p2.sysrand .surnote{display:block}
+  #select .panel.p2.sysrand .swp{display:none}
+  /* 选人列表（一页 15 个，3 列 × 5 行，超 15 翻页） */
+  .listrow{flex:none;display:flex;align-items:center;gap:10px;height:26px}
+  .qbtn{font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:6px;padding:0 9px;height:22px;border-radius:4px;
+    font-size:10.5px;letter-spacing:.06em;color:#ffe9e0;background:rgba(12,10,22,.55);border:1px solid rgba(255,212,120,.5)}
+  .qbtn b{font-size:14px;color:#ffd76a;line-height:1}
+  .qbtn span{font-size:9px;opacity:.7}
+  .qbtn:hover{border-color:#ffd76a;background:rgba(60,20,30,.7)}
+  .qbtn.sel{color:#0b0b12;background:linear-gradient(180deg,#ffe487,#c99a2e);border-color:#3a2606}
+  .qbtn.sel b,.qbtn.sel span{color:#0b0b12;opacity:.85}
+  .qbtn:disabled{opacity:.35;cursor:default}
+  .pager{flex:none;display:none;align-items:center;gap:8px;height:22px;margin-left:auto;font-size:10px;letter-spacing:.1em;color:#ffe9e0;text-shadow:0 1px 3px #000}
+  .pager .pg{font-family:inherit;cursor:pointer;width:24px;height:18px;line-height:16px;text-align:center;padding:0;border-radius:3px;font-size:12px;font-weight:900;
+    color:#0b0b12;background:linear-gradient(180deg,#ffe487,#c99a2e);border:1px solid rgba(0,0,0,.45)}
+  .pager .pg:disabled{opacity:.35;cursor:default}
+  .pager .pgt b{font-size:12.5px;color:#ffd76a}
+  .pager .pgt i{font-style:normal;opacity:.75;margin-left:6px}
+  /* 中栏 2：MUGEN 实体动态效果 + 名字/职业文字 */
+  #select .mid .hlab{font-size:9.5px;letter-spacing:.2em;font-weight:800;color:#ffe9e0;text-shadow:0 1px 3px #000;text-align:center}
+  #select .mugfig{position:relative;flex:none;height:clamp(72px,12vh,120px);display:flex;align-items:flex-end;justify-content:center;
+    border:2px solid rgba(255,255,255,.6);border-radius:4px;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 82%,rgba(255,226,196,.35),rgba(255,176,132,.12) 46%,transparent 74%),linear-gradient(180deg,rgba(70,40,46,.35),rgba(24,14,18,.65))}
+  #select .mugfig canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;display:block;
+    image-rendering:pixelated;filter:drop-shadow(0 10px 12px rgba(0,0,0,.5))}
+  #select .mugfig .mnone{position:relative;z-index:1;align-self:center;font-size:11px;color:rgba(255,233,224,.75);letter-spacing:.1em}
+  #select .minfo{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;flex:none;
+    padding:5px 12px 1px;font-size:11.5px;text-shadow:0 1px 3px #000}
+  #select .minfo .tl{font-size:9px;letter-spacing:.14em;color:rgba(255,233,224,.6);border:1px solid rgba(255,255,255,.22);
+    border-radius:10px;padding:1px 6px}
+  #select .minfo .tfname{font-size:14px;font-weight:900;color:#ffe487}
+  #select .minfo .x{color:#8b96a8;font-size:10.5px}
+  #select .minfo .mname{font-size:12.5px;font-weight:800;color:#fff}
+  #select .minfo .ent{font-size:11px;color:var(--cyan);font-family:Consolas,monospace}
+  #select .minfo .job{font-size:9.5px;letter-spacing:.12em;color:var(--gold);border:1px solid rgba(255,194,51,.5);border-radius:12px;padding:1.5px 9px}
+  #select .minfo.empty{font-size:10.5px;color:rgba(255,233,224,.7)}
+  .rozlist{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #select .rozlist .k{position:relative;cursor:pointer;font-family:inherit;text-align:left;padding:6px 7px 7px;border-radius:4px;
+    border:2px solid rgba(255,255,255,.72);color:#fff;overflow:hidden;
+    background:linear-gradient(160deg,rgba(74,52,58,.9),rgba(30,20,24,.94))}
+  #select .rozlist .k:hover{border-color:var(--gold);background:linear-gradient(160deg,rgba(112,72,72,.9),rgba(46,30,34,.94))}
+  #select .rozlist .k.sel{border-color:#ffd34d;box-shadow:0 0 14px rgba(255,211,77,.6),inset 0 0 16px rgba(255,211,77,.2)}
+  #select .rozlist .k .face{position:absolute;top:5px;left:5px;width:clamp(20px,2.1vw,30px);height:clamp(20px,2.1vw,30px);image-rendering:pixelated;
+    border:1px solid rgba(255,255,255,.55);border-radius:3px;background:#0b0b12}
+  #select .rozlist .k .face.ava{image-rendering:auto;object-fit:cover;object-position:center top}
+  #select .rozlist .k .ord{position:absolute;top:-1px;right:-1px;min-width:18px;height:18px;line-height:18px;text-align:center;font-size:10px;font-weight:900;
+    color:#241a06;background:linear-gradient(180deg,#ffe08a,#e2a308);border-bottom-left-radius:8px;z-index:2}
+  #select .rozlist .k .fig{display:flex;align-items:flex-end;justify-content:center;height:clamp(26px,4vh,42px);margin-top:3px}
+  #select .rozlist .k .fig img{max-height:100%;width:auto;image-rendering:pixelated;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6))}
+  #select .rozlist .k .nm{display:block;font-size:11px;font-weight:900;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .sub{display:block;font-size:8.5px;color:#dcc6ba;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .sub em{font-style:normal;color:var(--cyan);font-family:Consolas,monospace}
+  #select .rozlist .k .jobline{display:inline-block;font-size:8.5px;letter-spacing:.1em;color:var(--gold);border:1px solid rgba(255,194,51,.45);
+    border-radius:10px;padding:0 6px;margin-top:3px}
+  #select .rozlist .k.void{visibility:hidden;pointer-events:none}
+  /* 底部 */
+  #select .foot{position:absolute;left:14px;right:14px;bottom:14px;height:66px;z-index:20;display:flex;gap:10px;align-items:stretch}
+  .namebar{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:10px;overflow:hidden;
+    background:rgba(8,8,12,.84);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(3px)}
+  .namebar .role{font-size:13px;font-weight:900;white-space:nowrap}
+  .namebar .ent{font-size:11.5px;color:var(--cyan);font-family:Consolas,monospace;white-space:nowrap}
+  .namebar .job{font-size:9px;letter-spacing:.12em;color:var(--gold);border:1px solid rgba(255,194,51,.5);
+    border-radius:12px;padding:2px 10px;white-space:nowrap}
+  .namebar .lineup{margin-left:auto;display:flex;gap:4px;flex:none}
+  .namebar .lineup img{width:26px;height:26px;border-radius:4px;object-fit:cover;object-position:top center;display:block;
+    border:1px solid rgba(255,255,255,.5);background:#0b0b12}
+  .diff{display:flex;gap:6px;align-items:center;font-size:12px;color:#f0e6da;white-space:nowrap}
+  .diff b{letter-spacing:.14em;color:#f0e6da}
+  .diff select{font-family:inherit;font-size:12px;padding:7px 10px;border-radius:8px;
+    background:rgba(10,10,14,.7);border:1px solid rgba(255,255,255,.3);color:#fff}
+  .toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:rgba(10,10,14,.92);
+    border:1px solid var(--cyan);color:#fff;font-size:13px;padding:10px 22px;border-radius:22px;
+    opacity:0;transition:.3s;pointer-events:none;z-index:99;white-space:nowrap;max-width:92vw}
+  .toast.on{opacity:1}
+  #btn-fight{cursor:pointer;font-family:inherit;font-size:16px;font-weight:900;letter-spacing:.28em;text-indent:.28em;
+    padding:0 40px;border-radius:11px;border:1px solid rgba(255,255,255,.45);color:#fff;
+    background:linear-gradient(180deg,#c8281e,#7a1410);box-shadow:0 6px 20px rgba(200,40,30,.4);transition:.16s}
+  #btn-fight:hover{filter:brightness(1.15)}
+  #btn-fight:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;filter:none}
+  /* 生存进度条：只在生存模式时显示。2026-11-30 改版：顶部居中悬浮胶囊，
+     盖在装饰性大标题（#sel-title，z-index 5）上 —— 那里没有任何可点元素，
+     不再给页脚/名单区让位。pointer-events:none 不挡交互；topbar（z15）在它之上。 */
+  .survbar{display:none;position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:19;
+    height:16px;align-items:center;gap:8px;padding:0 12px;border-radius:9px;pointer-events:none;
+    background:linear-gradient(90deg,rgba(40,26,20,.92),rgba(14,11,16,.9));border:1px solid rgba(255,194,51,.42);
+    box-shadow:0 4px 12px rgba(0,0,0,.4);max-width:min(92vw,680px)}
+  .survbar.on{display:flex}
+  .survbar .sb-info{display:flex;align-items:center;gap:8px;min-width:0;justify-content:center}
+  .survbar .sb-tag{font-size:9px;font-weight:900;letter-spacing:.16em;color:#ffd76a;white-space:nowrap;
+    border:1px solid rgba(255,194,51,.5);border-radius:10px;padding:1px 7px}
+  .survbar .sb-text{font-size:10.5px;color:#ffe9e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 生存进度弹窗：入口（主界面生存钮 / 顶栏生存页签）点进来时先问「继续还是重新开始」 */
+  #survpick{position:fixed;inset:0;z-index:76;display:none;align-items:center;justify-content:center;
+    background:rgba(4,5,8,.82);backdrop-filter:blur(5px)}
+  #survpick.on{display:flex}
+  #survpick .box{width:min(420px,92vw);background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:24px 26px;box-shadow:0 30px 80px -30px rgba(0,0,0,.9);text-align:center}
+  #survpick h2{margin:0 0 6px;font-size:19px;font-weight:900;letter-spacing:.08em}
+  #survpick .sub{font-size:12.5px;color:var(--dim);margin-bottom:18px;line-height:1.7}
+  #survpick .sub b{color:#ffd76a}
+  #survpick .sp-btns{display:flex;gap:10px;justify-content:center}
+  #survpick .sp-btn{cursor:pointer;font-family:inherit;flex:1;font-size:14px;font-weight:900;letter-spacing:.14em;
+    padding:11px 0;border-radius:9px;border:1px solid rgba(255,255,255,.4);color:#f0e6da;background:#121722}
+  #survpick .sp-btn:hover{color:#fff;border-color:var(--gold)}
+  #survpick .sp-btn.primary{border-color:var(--hot);color:#fff;background:linear-gradient(180deg,#c8281e,#7a1410)}
+  #survpick .sp-btn.primary:hover{filter:brightness(1.15)}
+  #survpick .sp-foot{margin-top:14px}
+  #survpick .sp-foot button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;padding:7px 20px;
+    border-radius:7px;border:1px solid var(--line);background:transparent;color:#6f7b8d}
+  #survpick .sp-foot button:hover{border-color:#3b4557;color:var(--txt)}
+  .padtog{flex:none;font-family:inherit;cursor:pointer;height:24px;padding:0 10px;border-radius:12px;font-size:10px;letter-spacing:.06em;
+    color:#ffe9e0;background:rgba(12,10,22,.55);border:1px solid rgba(255,255,255,.22)}
+  .padtog.on{border-color:#ffd76a;color:#ffe487}
+  /* 手柄浮到选人屏之上（z-index 40 的 #select 挡住了战斗用的 z-index 35），并抬离页脚条 */
+  #pad.selmode{z-index:60;bottom:92px}
+  #pad.selmode .joyu{display:none}
+  /* ---------- 横竖屏切换悬浮球（可拖动，位置记忆；z-index 压过设置/故事/资产集弹层） ---------- */
+  #rotbtn{position:fixed;right:12px;top:34%;z-index:96;width:46px;height:46px;border-radius:50%;cursor:pointer;
+    font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;
+    background:rgba(10,10,16,.6);border:1px solid rgba(255,255,255,.4);color:#ffe9e0;backdrop-filter:blur(3px);
+    box-shadow:0 4px 14px rgba(0,0,0,.5);touch-action:none;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;line-height:1}
+  #rotbtn .gl{font-size:16px;font-weight:900}
+  #rotbtn .tx{font-size:8px;letter-spacing:.12em;opacity:.85}
+  #rotbtn:active{filter:brightness(1.35)}
+  /* ---------- 战斗界面悬浮球：显隐 虚拟手柄+技能键（可拖动，位置记忆；仅战斗中显示） ---------- */
+  #uitog{position:fixed;right:12px;top:calc(34% + 56px);z-index:96;width:46px;height:46px;border-radius:50%;cursor:pointer;
+    font-family:inherit;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;
+    background:rgba(10,10,16,.6);border:1px solid rgba(255,255,255,.4);color:#ffe9e0;backdrop-filter:blur(3px);
+    box-shadow:0 4px 14px rgba(0,0,0,.5);touch-action:none;user-select:none;-webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent;line-height:1}
+  #uitog.on{display:flex}
+  #uitog .gl{font-size:16px}
+  #uitog .tx{font-size:8px;letter-spacing:.12em;opacity:.85}
+  #uitog.off .gl{opacity:.45;filter:grayscale(1)}
+  #uitog:active{filter:brightness(1.35)}
+  /* 技能特效屏幕震动（#stage 无静态 transform，动画安全） */
+  #stage.skshake{animation:skshake .4s ease-out}
+  @keyframes skshake{0%{transform:translate(0,0)}12%{transform:translate(var(--skmag,8px),calc(var(--skmag,8px)*-.6))}
+    30%{transform:translate(calc(var(--skmag,8px)*-.85),calc(var(--skmag,8px)*.55))}
+    50%{transform:translate(calc(var(--skmag,8px)*.55),calc(var(--skmag,8px)*-.35))}
+    70%{transform:translate(calc(var(--skmag,8px)*-.3),calc(var(--skmag,8px)*.2))}100%{transform:translate(0,0)}}
+  @media (max-width:920px){
+    #sel-title{font-size:30px}
+    #select .stage{left:10px;right:10px;top:72px;bottom:122px;gap:10px;
+      grid-template-columns:clamp(140px,25%,200px) minmax(0,1fr) clamp(120px,22%,180px)}
+    #select .panel .title{font-size:0.6vw}
+    #select .panel.p1 .phead{padding-right:22px}
+    #select .panel.p2 .phead{padding-left:22px}
+    #select .plate .nm{font-size:clamp(18px,2.6vw,26px)}
+    #select .meta{font-size:10.5px;padding:7px 10px 9px}
+    #select .meta .row:nth-child(3){display:none}
+    #select .slots{padding:0 9px 6px;gap:5px}
+    #select .panel.p2 .slots{padding-left:16px}
+    #select .slot{width:auto;max-width:96px;flex:1 1 0;min-width:0;padding:2px}
+    #select .slot .th{height:36px}
+    #select .slot .lb{display:none}
+    #select .slot .od{min-width:13px;height:13px;line-height:13px;font-size:8px;top:-4px;left:-3px}
+    #select .portrait{margin:0 9px}
+    .phasebar{height:18px;font-size:9px;gap:4px}
+    .phasebar span{padding:0 5px;height:16px}
+    .okbtn{width:calc(100% - 16px);margin:0 8px 6px;height:22px;font-size:10px;letter-spacing:.06em}
+    .okbtn i{display:none}
+    .qbtn{white-space:nowrap;flex:none;padding:0 7px}
+    .qbtn span{display:none}
+    .pager{gap:6px;font-size:9.5px}
+    .pager .pgt i{display:none}
+    #select .rozlist .k{padding:5px 5px 6px}
+    #select .rozlist .k .nm{font-size:10.5px}
+    #select .rozlist .k .sub{font-size:8px}
+    #select .rozlist .k .jobline{display:none}
+    #select .foot{flex-wrap:wrap;height:auto;gap:6px;left:10px;right:10px;bottom:10px}
+    .survbar{top:50px;left:50%;right:auto;transform:translateX(-50%);height:14px;padding:0 9px;gap:6px}
+    .survbar .sb-tag{display:none}
+    .survbar .sb-text{font-size:9.5px}
+    .namebar{flex:1 1 0;min-width:0;padding:7px 9px}
+    .namebar .lineup{display:none}
+    .diff{flex:1 1 auto}
+    #btn-fight{flex:0 0 auto;padding:8px 22px;font-size:13.5px;letter-spacing:.18em;text-indent:.18em}
+    #pad .joy{transform:scale(.8);transform-origin:left bottom}
+    #pad .bt{transform:scale(.8);transform-origin:right bottom}
+    #pad .stbtn{transform:translateX(-50%) scale(.85);transform-origin:center bottom}
+  }
+
+
+  /* ---------- 故事列表 ---------- */
+  .storylist{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:720px){.storylist{grid-template-columns:1fr}}
+  /* min-width:0：网格项默认 min-width:auto，卡片里那条 nowrap 的「最后一句」
+     会把整列的 min-content 撑到 550px，导致两列超出弹窗出现横向滚动条 */
+  .storycard{min-width:0;cursor:pointer;text-align:left;padding:12px 14px;border-radius:9px;font-family:inherit;
+    background:#0d1017;border:1px solid var(--line);color:var(--txt);transition:.15s;
+    display:flex;gap:10px;align-items:flex-start}
+  .storycard:hover{border-color:#3b4557;transform:translateY(-2px)}
+  .storycard.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+  .storycard .t{font-size:14px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .storycard .ch{font-size:12px;color:var(--cyan);margin-top:2px}
+  .storycard .intro{font-size:12px;color:var(--dim);margin-top:6px;display:-webkit-box;
+    -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .storycard .last{font-size:11px;color:#6f7b8d;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .storycard .mark{flex-shrink:0;width:34px;height:34px;border-radius:8px;display:flex;
+    align-items:center;justify-content:center;font-size:16px;font-weight:900;
+    background:linear-gradient(160deg,#2a3140,#12161f);border:1px solid #3b4557}
+
+  /* ---------- 角色的实体绑定 ---------- */
+  .bindrow{display:grid;grid-template-columns:1fr 34px 1fr auto;gap:10px;align-items:center;
+    padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#0d1017;margin-bottom:8px}
+  @media (max-width:720px){.bindrow{grid-template-columns:1fr 1fr;gap:8px}}
+  .bindrow .side{display:flex;align-items:center;gap:9px;min-width:0}
+  .bindrow .ava{width:44px;height:44px;border-radius:9px;flex-shrink:0;overflow:hidden;
+    background:linear-gradient(160deg,#2a3140,#12161f);border:1px solid #3b4557;
+    display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:#fff}
+  .bindrow .ava img{width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+  .bindrow .meta{min-width:0}
+  .bindrow .meta b{display:block;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .bindrow .meta i{font-style:normal;font-size:11px;color:var(--dim);display:block;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:1px}
+  .bindrow .arr{text-align:center;color:var(--gold);font-weight:900;font-size:14px}
+  .bindrow select{font-family:inherit;font-size:13px;padding:5px 8px;border-radius:6px;
+    background:#161b26;border:1px solid var(--line);color:var(--txt);max-width:100%}
+  /* 徽章是 <i>：`.bindrow .meta i{display:block}` 的优先级 (0,2,1) 高于
+    `.bindrow .badge` (0,2,0)，所以这里必须写到 (0,3,1) 才压得住，
+    否则每个徽章会变成撑满一行的边框块 */
+  .bindrow .meta i.badge{display:inline-block;font-style:normal;font-size:10px;padding:1px 5px;border-radius:4px;margin-left:5px;vertical-align:1px}
+  .bindrow .badge.player{color:#ffd98a;border:1px solid rgba(255,194,51,.4)}
+  .bindrow .badge.npc{color:#9fb6d8;border:1px solid rgba(58,209,255,.3)}
+  .bindrow .badge.prof{color:#c9a7ff;border:1px solid rgba(201,167,255,.35)}
+  .bindrow .rec{font-size:12px;color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  /* ---------- 资产集选择器 ---------- */
+  #packpick{position:fixed;inset:0;z-index:71;display:none;align-items:center;justify-content:center;
+    background:rgba(4,5,8,.82);backdrop-filter:blur(5px)}
+  #packpick.on{display:flex}
+  #packpick .box{width:min(720px,94vw);max-height:88vh;overflow:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;padding:24px 28px;box-shadow:0 30px 80px -30px rgba(0,0,0,.9)}
+  #packpick h2{margin:0 0 4px;font-size:20px;font-weight:900;letter-spacing:.08em}
+  #packpick .sub{font-size:12px;color:var(--dim);margin-bottom:14px}
+  #packpick .stfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}
+  #packpick .stfoot .hint{font-size:12px;color:#6f7b8d}
+  #packpick .stfoot button{cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:8px 18px;
+    border-radius:7px;border:1px solid var(--line);background:#121722;color:var(--txt)}
+  #packpick .stfoot button:hover{border-color:#3b4557}
+
+  /* ---------- 对局中的浮层 ---------- */
+  #hud{position:fixed;top:12px;left:14px;z-index:30;padding:7px 11px;border-radius:7px;
+    background:rgba(6,8,12,.62);backdrop-filter:blur(4px);color:#cbd5e1;
+    font-size:12px;pointer-events:none;display:none;transition:opacity .5s;text-decoration:none}
+  #hud.on{display:block}
+  #hud.fade{opacity:0}
+  #hud b{color:#fff}
+  #hud .vs{color:var(--gold);font-weight:700}
+  #tools{position:fixed;top:14px;right:14px;z-index:30;display:none;flex-direction:column;gap:8px;align-items:flex-end}
+  #tools.on{display:flex}
+  #tools button{cursor:pointer;font-family:inherit;font-size:12px;padding:8px 16px;border-radius:8px;
+    background:rgba(6,8,12,.72);border:1px solid #3a4558;color:#cbd5e1;backdrop-filter:blur(4px);font-weight:800}
+  #tools button:hover{border-color:var(--gold);color:var(--gold)}
+  #warn{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:47;display:none;
+    padding:7px 14px;border-radius:6px;font-size:12px;background:rgba(255,59,48,.14);
+    border:1px solid rgba(255,59,48,.5);color:#ffb4ad}
+  #warn.on{display:block}
+
+  /* 对局头像条（原型：左右贴边分布，卡内 toonflow 头像 + MUGEN 头像并排，无 VS） */
+  /* 108px：引擎血条/计时器画在画布最上方（实测底边 ≈80px），12px 会压住血条 */
+  #facebar{position:fixed;top:108px;left:14px;right:14px;z-index:30;display:none;
+    justify-content:space-between;gap:12px;pointer-events:none}
+  #facebar.on{display:flex}
+  /* 当前电脑难度徽章：游戏画面内、敌方（P2=电脑）血条正下方右侧。
+     坐标由 JS 按 canvas contain-fit 内容区实时计算（placeAIBadge），窗口/分辨率自适应 */
+  #aibad{position:fixed;z-index:31;display:none;align-items:center;gap:6px;
+    padding:4px 10px;border-radius:8px;
+    background:rgba(7,8,11,.72);border:1px solid #2a3140;color:#cbd5e1;letter-spacing:.4px;
+    pointer-events:none;white-space:nowrap}
+  #aibad.on{display:flex}
+  #aibad i{font-style:normal;color:#8b93a7;font-size:10.5px}
+  #aibad b{color:#ffc233;font-size:13px;font-weight:600}
+  #facebar .face{display:flex;align-items:center;gap:9px;padding:7px 12px;border-radius:10px;
+    background:rgba(7,8,11,.72);border:1px solid #2a3140}
+  #facebar .face.p2{flex-direction:row-reverse;text-align:right}
+  #facebar .face.win{border-color:rgba(255,194,51,.8);box-shadow:0 0 16px -6px rgba(255,194,51,.9)}
+  #facebar .avbub{position:relative;flex-shrink:0}
+  #facebar .avbub::after{content:'';position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+    border:6px solid transparent;border-top-color:#fff;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+  #facebar .glyph,#facebar .muglyph{border-radius:8px;display:flex;align-items:center;justify-content:center;
+    color:#fff;overflow:hidden;flex-shrink:0}
+  /* toonflow 头像：白圈对话气泡（同头顶悬浮头像样式），img 失败自动露出文字首字 */
+  #facebar .glyph{position:relative;width:48px;height:48px;border-radius:50%;font-size:17px;font-weight:900;
+    background:linear-gradient(160deg,#2a3140,#12161f);border:3px solid #fff;
+    box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  #facebar .glyph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+  #facebar .muglyph{position:relative;width:44px;height:44px;font-size:12px;
+    background:repeating-conic-gradient(#1c2230 0 25%,#10141c 0 50%) 0 0/12px 12px;border:1px solid #2a3140}
+  #facebar .muglyph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
+  #facebar .face.p2 .glyph{background:linear-gradient(200deg,#2a3140,#12161f)}
+  #facebar .nm{line-height:1.3}
+  #facebar .nm b{display:block;font-size:12.5px;color:#fff;font-weight:700}
+  #facebar .nm i{font-style:normal;font-size:9.5px;color:var(--dim);letter-spacing:.04em;display:block;margin-top:2px}
+  #facebar .nm .jb{color:var(--gold);font-size:9.5px;letter-spacing:.08em;margin-left:4px}
+  #facebar .rec{font-size:9.5px;color:#5a6478;font-family:Consolas,monospace}
+  #facebar .vs{display:none}
+
+  /* 发言气泡 */
+  #speech{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:31;display:none;
+    flex-direction:column;gap:6px;align-items:center;pointer-events:none;max-width:min(760px,92vw)}
+  #speech.on{display:flex}
+  #speech .line{padding:6px 14px;border-radius:14px;font-size:12.5px;max-width:100%;
+    background:rgba(6,8,12,.72);border:1px solid var(--line);backdrop-filter:blur(4px);color:#dbe4ef;
+    animation:speechIn .25s ease-out}
+  #speech .line b{color:var(--gold);margin-right:6px;font-weight:700}
+  #speech .line.p2 b{color:var(--cyan)}
+  @keyframes speechIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+  /* 快捷技能（攻击键上方，点击释放；2 列网格 + 技能组切换） */
+  #skills{position:fixed;right:14px;bottom:272px;z-index:34;display:none;
+    grid-template-columns:1fr 1fr;gap:7px;width:200px}
+  #skills.on{display:grid}
+  #skills button{cursor:pointer;font-family:inherit;font-size:11.5px;font-weight:800;letter-spacing:.02em;
+    padding:10px;border-radius:9px;background:rgba(13,16,23,.85);border:1px solid #3a4558;
+    color:var(--txt);text-align:center;line-height:1.5;user-select:none;-webkit-tap-highlight-color:transparent;
+    transition:.12s}
+  #skills button:hover{border-color:var(--cyan)}
+  #skills button:active{transform:scale(.94);border-color:var(--gold)}
+  #skills button b{display:block;color:var(--fxc,var(--gold));font-family:Consolas,monospace;font-weight:700;
+    margin-top:2px;font-size:10px}
+  /* 泛技能点击浮字 → 游戏风技能名艺术字（渐变填充+描边+发光+斜切，属性配色） */
+  .skillpop{--fxc:#ffc233;--sk1:#fff6d8;--sk2:#ffc233;--sk3:#ff8a00;--skg:rgba(255,194,51,.5);
+    position:fixed;left:50%;top:13%;transform:translateX(-50%);z-index:47;pointer-events:none;
+    text-align:center;animation:skillpop 1.5s ease-out forwards;perspective:600px}
+  .skillpop b{display:block;font-size:56px;line-height:1.15;font-weight:900;letter-spacing:.06em;
+    transform:rotate(-2.5deg) skewX(-5deg);transform-style:preserve-3d;
+    background:linear-gradient(178deg,var(--sk1) 12%,var(--sk2) 46%,var(--sk3) 86%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:2.5px rgba(28,16,4,.9);paint-order:stroke fill;
+    filter:drop-shadow(0 0 14px var(--skg)) drop-shadow(0 0 34px var(--skg)) drop-shadow(0 5px 2px rgba(0,0,0,.72));
+    animation:sktitle .5s cubic-bezier(.2,1.6,.4,1) both}
+  .skillpop span{display:block;margin-top:6px;font-size:13px;color:#f2e6d4;
+    text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.6)}
+  @keyframes sktitle{0%{transform:rotate(-2.5deg) skewX(-5deg) scale(2.1) translateZ(60px);opacity:0}
+    55%{transform:rotate(-2.5deg) skewX(-5deg) scale(.94) translateZ(0);opacity:1}
+    100%{transform:rotate(-2.5deg) skewX(-5deg) scale(1) translateZ(0);opacity:1}}
+  @keyframes skillpop{0%{opacity:0;transform:translateX(-50%) translateY(18px)}
+    10%{opacity:1;transform:translateX(-50%) translateY(0)}
+    74%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-24px)}}
+  /* 属性色：主色 --fxc（按钮键序/描线）+ 艺术字渐变三段 --sk1/2/3 + 光晕 --skg */
+  .skillpop.fx-normal{--fxc:#ffffff;--sk1:#ffffff;--sk2:#dfe6ef;--sk3:#8fa0b4;--skg:rgba(220,230,245,.42)}
+  .skillpop.fx-fire{--fxc:#ff6020;--sk1:#fff2a8;--sk2:#ff9d2e;--sk3:#e5310f;--skg:rgba(255,120,40,.55)}
+  .skillpop.fx-water{--fxc:#4fb8ff;--sk1:#ffffff;--sk2:#bfe9ff;--sk3:#3f96e8;--skg:rgba(140,210,255,.55)}
+  .skillpop.fx-thunder{--fxc:#f8ff66;--sk1:#f3faff;--sk2:#9fd4ff;--sk3:#2f6fe0;--skg:rgba(120,190,255,.55)}
+  .skillpop.fx-wind{--fxc:#a0ffdd;--sk1:#f0fff8;--sk2:#a0ffdd;--sk3:#2fae7e;--skg:rgba(140,255,210,.5)}
+  .skillpop.fx-earth{--fxc:#c28c50;--sk1:#f2dfc0;--sk2:#c28c50;--sk3:#7a4d20;--skg:rgba(200,140,80,.5)}
+  .skillpop.fx-metal{--fxc:#ffdd77;--sk1:#fffbe8;--sk2:#ffd96e;--sk3:#c98a12;--skg:rgba(255,210,110,.55)}
+  .skillpop.fx-wood{--fxc:#58dd66;--sk1:#eaffea;--sk2:#8ce896;--sk3:#2f9e46;--skg:rgba(120,230,140,.5)}
+  .skillpop.fx-light{--fxc:#ffd76e;--sk1:#fffbe0;--sk2:#ffd76e;--sk3:#ff9d1e;--skg:rgba(255,200,80,.6)}
+  .skillpop.fx-dark{--fxc:#b06ae0;--sk1:#f0d8ff;--sk2:#b05ce8;--sk3:#4a1260;--skg:rgba(170,80,220,.55)}
+  .skillpop.fx-poison{--fxc:#88dd33;--sk1:#f0ffdc;--sk2:#a8e84e;--sk3:#4e9e12;--skg:rgba(150,230,80,.5)}
+  .skillpop.fx-bleed{--fxc:#dd2233;--sk1:#ffd8d8;--sk2:#e84a58;--sk3:#8e0f1e;--skg:rgba(230,60,70,.5)}
+  /* ---------- 回合过场横幅（前端自绘，2026-11-29）----------
+     引擎 lifebar 的回合宣告（YOU WIN / YOU LOSE / DRAW / Perfect，fight.def 的 ai.win、
+     ai.lose 等宣告键）已整块禁用（过场期实机卡死，用户拍板绕开引擎渲染层）。
+     回合 KO 后 combatfx.lua 报 TF_OVER:w=<胜方>,r=<回合号> → 这里自绘 WIN/LOSE/DRAW
+     横幅；下一回合开始（TF_ROUND）或 2.6s 兜底收起。
+     动画只用 opacity/transform（载入类动画红线）。
+     ⚠️ 注释里严禁出现「星号紧跟斜杠」的字符序列（2026-11-29 实锤：上一版注释里
+     引用了「ai.win」加「星号斜杠」加「ai.lose」的写法，注释在星号斜杠处提前
+     终止，后面裸文本吞掉 #rann 主规则 → 横幅 static 定位挂在左上角）。 */
+  #rann{position:fixed;inset:0;z-index:46;display:none;align-items:center;justify-content:center;
+    pointer-events:none;text-align:center;perspective:600px}
+  #rann.on{display:flex}
+  #rann .rann-big{display:block;font-size:64px;line-height:1.15;font-weight:900;letter-spacing:.1em;
+    transform:rotate(-2.5deg) skewX(-5deg);
+    background:linear-gradient(178deg,var(--ra1,#fff6d8) 12%,var(--ra2,#ffc233) 46%,var(--ra3,#ff8a00) 86%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:2.5px rgba(28,16,4,.9);paint-order:stroke fill;
+    filter:drop-shadow(0 0 14px var(--rag,rgba(255,194,51,.5))) drop-shadow(0 0 34px var(--rag,rgba(255,194,51,.5))) drop-shadow(0 5px 2px rgba(0,0,0,.72));
+    animation:rannbig .42s cubic-bezier(.2,1.6,.4,1) both}
+  #rann .rann-sub{display:block;margin-top:8px;font-size:14px;font-weight:700;color:#f2e6d4;letter-spacing:.14em;
+    text-shadow:0 1px 4px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.6);animation:ranntxt .5s .08s ease-out both}
+  #rann.lose{--ra1:#ffd8d8;--ra2:#e84a58;--ra3:#8e0f1e;--rag:rgba(230,60,70,.5)}
+  #rann.draw{--ra1:#e8f0ff;--ra2:#b7c6dc;--ra3:#5d7290;--rag:rgba(183,198,220,.4)}
+  #rann.hide{animation:raout .3s ease-in forwards}
+  @keyframes rannbig{0%{transform:rotate(-2.5deg) skewX(-5deg) scale(2.1);opacity:0}
+    60%{transform:rotate(-2.5deg) skewX(-5deg) scale(.94);opacity:1}
+    100%{transform:rotate(-2.5deg) skewX(-5deg) scale(1);opacity:1}}
+  @keyframes ranntxt{0%{transform:translateY(14px);opacity:0}100%{transform:translateY(0);opacity:1}}
+  @keyframes raout{to{opacity:0;transform:translateY(-18px)}}
+  /* 属性爆发特效（#skfx 全屏 Canvas 粒子层：光带/法阵/火焰/落雷/暗涡，见 skillFx） */
+  #skfx{position:fixed;inset:0;z-index:45;pointer-events:none;display:none}
+  #skfx.on{display:block}
+
+  /* 战斗菜单（招式 / 练习配置） */
+  #bmenu{position:fixed;inset:0;z-index:68;display:none;align-items:center;justify-content:center;
+    background:rgba(4,5,8,.8);backdrop-filter:blur(4px)}
+  #bmenu.on{display:flex}
+  #bmenu .box{width:min(620px,92vw);max-height:82vh;overflow:auto;background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;padding:20px 24px;box-shadow:0 30px 80px -30px rgba(0,0,0,.9)}
+  #bmenu h2{margin:0 0 4px;font-size:18px;font-weight:900;letter-spacing:.08em}
+  #bmenu .sub{font-size:12px;color:var(--dim);margin-bottom:12px}
+  .moverow{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    flex-wrap:wrap;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#0d1017;margin-bottom:6px}
+  .moverow span{font-size:13px;color:#c3ccd9}
+  .moverow .keys{font-family:Consolas,monospace;font-size:12px;color:var(--gold)}
+  /* 未接线指令（cmd 有定义但 st 状态机没引用）：灰显 + 「未接线」小标 */
+  .moverow.unwired{opacity: 0.89;background: #495792;}
+  .moverow .unwired-tag{font-style:normal;font-size:10px;color:#7d8797;border:1px solid var(--line);
+    border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+  .moverow .mv-note{flex-basis:100%;font-size:11px;color:#8f9aab;margin-top:2px}
+  .moverow .mv-en{font-style:normal;font-size:10px;color:#7d8797;margin-left:6px}
+  /* 招式表 5 标签页（KOF 招式表习惯：普通/特殊/必杀/超必杀/投技防御） */
+  .bm-tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+  .bm-tabs button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;padding:6px 12px;
+    border-radius:6px;border:1px solid var(--line);background:#121722;color:#aeb9c9}
+  .bm-tabs button b{margin-left:5px;font-size:11px;opacity:.85;font-weight:700}
+  .bm-tabs button.on{background:linear-gradient(180deg,#ffe08a,#e2a308);color:#241a06;border-color:transparent}
+  .bm-tabs button:disabled{opacity:.35;cursor:default}
+  .bm-ai-note{font-size:11px;color:#7d8797;margin-bottom:8px}
+  #bmenu .stfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px}
+  #bmenu .stfoot button{cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:8px 18px;
+    border-radius:7px;border:1px solid var(--line);background:#121722;color:var(--txt)}
+  #bmenu .stfoot button:hover{border-color:#3b4557}
+
+  /* 开场倒计时：数字用 CSS 动画驱动（合成器线程），wasm 阻塞主线程时也能继续走完，
+     避免真机实报「黑屏倒数绝对不止 3 秒」。JS 只负责最后收尾（animationend）。 */
+  #countdown{position:fixed;inset:0;z-index:46;display:none;align-items:center;justify-content:center;
+    pointer-events:none;background:rgba(4,5,8,.35)}
+  #countdown.on{display:flex}
+  #countdown .num{font-size:120px;font-weight:900;color:var(--gold);letter-spacing:.05em;
+    text-shadow:0 0 40px rgba(255,194,51,.6)}
+  /* 每个数字一个盒子，各占 650ms：3 → 2 → 1 → 开打。
+     只用 opacity / transform —— 这两个属性在 Chromium 里可被合成器接管，
+     引擎 wasm 独占主线程时动画照样按墙钟走完（visibility/display 不可合成，会卡住）。 */
+  #countdown .num{position:relative;width:min(90vw,420px);height:120px}
+  #countdown .num i{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    opacity:0;font-style:normal;animation:cdSlot .65s linear}
+  #countdown .num i.s3{animation-delay:0s}
+  #countdown .num i.s2{animation-delay:.65s}
+  #countdown .num i.s1{animation-delay:1.3s}
+  #countdown .num i.go{animation-delay:1.95s}
+  /* 载入期：不玩假倒计时，直接写「载入中…」（否则会看到一个不动的数字 = 用户说的黑屏倒数） */
+  #countdown .num i.ld{opacity:1;font-size:38px;letter-spacing:.12em;
+    color:#cfd6e4;text-shadow:0 0 24px rgba(120,150,200,.45);animation:cdPulse 1.4s ease-in-out infinite}
+  @keyframes cdPulse{0%,100%{opacity:.55}50%{opacity:1}}
+  @keyframes cdSlot{0%{opacity:0;transform:scale(1.55)}
+    22%{opacity:1;transform:scale(1)}
+    80%{opacity:1;transform:scale(1)}
+    100%{opacity:0;transform:scale(.92)}}
+  @keyframes cdPop{from{transform:scale(1.6);opacity:0}to{transform:scale(1);opacity:1}}
+
+  /* 按键回显：先用它确认浏览器到底收没收到键盘 */
+  #keyecho{position:fixed;right:14px;bottom:14px;z-index:32;display:flex;gap:7px;align-items:center;
+    font-size:12px;color:#8b96a8;pointer-events:none;opacity:0;transition:opacity .2s}
+  #keyecho.on{opacity:1}
+  #keyecho b{display:inline-block;min-width:38px;text-align:center;padding:3px 7px;border-radius:4px;
+    background:rgba(6,8,12,.78);border:1px solid #2a3140;color:#fff;font-family:Consolas,monospace;font-weight:700}
+  #keyecho b.good{border-color:#3fb950;color:#b7f0c2;box-shadow:0 0 12px -4px rgba(63,185,80,.7)}
+  #keyecho b.bad{border-color:#f85149;color:#ffb4ad;box-shadow:0 0 12px -4px rgba(248,81,73,.7)}
+
+  /* 实体头顶悬浮头像（白圈对话气泡 + 下箭头 + 上下浮动） */
+  /* 注意：下箭头放 .ha 上而不是 .pic —— .pic overflow:hidden 会把越界的箭头裁掉 */
+  #headav{position:fixed;inset:0;z-index:33;display:none;pointer-events:none;overflow:hidden}
+  #headav.on{display:block}
+  #headav .ha{position:absolute;transform:translate(-50%,-100%);
+    display:flex;flex-direction:column;align-items:center;
+    animation:headBob 2.4s ease-in-out infinite}
+  #headav .ha::after{content:'';position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
+    border:6px solid transparent;border-top-color:#fff;z-index:2;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+  #headav .ha .pic{width:46px;height:46px;border-radius:50%;overflow:hidden;
+    background:linear-gradient(160deg,#2a3140,#12161f);border:3px solid #fff;
+    box-shadow:0 4px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;
+    font-size:17px;font-weight:900;color:#e7ecf3;position:relative}
+  #headav .ha .pic img{width:100%;height:100%;object-fit:cover;border-radius:50%;image-rendering:pixelated}
+  /* 缺陷E：buff 头顶徽章（field-survival 的 applyBuff 口径：真实时间戳到期自动摘） */
+  #headav .ha .buffb{position:absolute;left:50%;bottom:calc(100% - 4px);transform:translateX(-50%);
+    display:none;padding:2px 8px;border-radius:9px;background:rgba(22,62,40,.9);
+    border:1px solid rgba(110,230,150,.75);color:#b8ffc9;font-size:10.5px;font-weight:800;
+    letter-spacing:.02em;white-space:nowrap;box-shadow:0 0 10px rgba(90,220,140,.35);z-index:2}
+  #headav .ha .buffb.on{display:block}
+  @keyframes headBob{0%,100%{margin-top:0}50%{margin-top:-7px}}
+  @media (max-width:480px){
+    #headav .ha .pic{width:38px;height:38px;font-size:14px}
+  }
+
+  /* 没拿到键盘焦点时的横条 */
+  #focusTip{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:33;display:none;
+    padding:7px 16px;border-radius:6px;font-size:12.5px;
+    background:rgba(255,194,51,.12);border:1px solid rgba(255,194,51,.5);color:#ffd98a}
+  #focusTip.on{display:block}
+
+  /* 载入遮罩（2026-11-28 按 加载中.md 双稿定稿）：
+     默认形态 = img_8 霓虹雨夜背景 + 「加载中。。。+ 条纹进度 + 强尼走路」（进战斗加载）；
+     .stage2 形态 = img_12 海岛海战背景 + 佐助疾跑（**仅**一局完了→下一局/回选人的二阶段过渡）。
+     所有动画只用 opacity/transform（合成器线程接管），wasm 独占主线程时照样播 ——
+     强尼/佐助=序列条 translateX steps(6)，条纹进度=宽幅伪元素 translateX。 */
+  #ready{position:fixed;inset:0;z-index:45;display:none;flex-direction:column;
+    align-items:center;justify-content:center;transition:opacity .4s;
+    background:url('assets/ui/load-bg-neon.jpg') center/cover no-repeat, #171226}
+  /* 二阶段过渡形态（结算→回选人/下一局）：img_12 海岛海战 */
+  #ready.stage2{background:url('assets/ui/load-bg.jpg') center/cover no-repeat, #16324a}
+  #ready.on{display:flex}
+  /* 中部横条（一行式：加载中。。。+ 条纹进度 + 角色） */
+  #ready .band{position:relative;width:100%;padding:26px 4vw;display:flex;align-items:center;gap:22px;
+    background:rgba(10,16,24,.72);border-top:1px solid rgba(150,170,200,.25);border-bottom:1px solid rgba(150,170,200,.25);
+    box-shadow:0 12px 48px rgba(0,0,0,.5)}
+  #ready .band::before,#ready .band::after{content:'';position:absolute;left:0;right:0;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(120,190,255,.5),transparent)}
+  #ready .band::before{top:-1px}
+  #ready .band::after{bottom:-1px}
+  #ready .tx{font-size:30px;font-weight:900;letter-spacing:.14em;color:#f2f5fb;
+    text-shadow:0 0 18px rgba(120,150,255,.35);white-space:nowrap}
+  #ready .tx i{font-style:normal;animation:ldDot 1.35s infinite}
+  #ready .tx i:nth-child(2){animation-delay:.22s}
+  #ready .tx i:nth-child(3){animation-delay:.44s}
+  @keyframes ldDot{0%,60%,100%{opacity:.15}30%{opacity:1}}
+  /* 条纹进度（载入期拿不到真实 %，用不确定条纹） */
+  #ready .bar{flex:1;max-width:240px;height:10px;border-radius:6px;overflow:hidden;
+    background:rgba(255,255,255,.10);position:relative}
+  #ready .bar i{position:absolute;top:0;bottom:0;left:-40%;width:40%;
+    background:repeating-linear-gradient(115deg, rgba(255,196,60,.9) 0 10px, rgba(255,196,60,.35) 10px 20px);
+    animation:ldBar 1s linear infinite}
+  @keyframes ldBar{to{transform:translateX(350%)}}
+  #ready .sync{font-size:13px;color:#cfd6e4;letter-spacing:.1em;white-space:nowrap}
+  /* 强尼：6 帧序列条（assets/ui/johnny-walk.png 504x139，单帧 84x139 → 显示 46x76），
+     repeat-x + translateX 整条宽 steps(6) = 无缝循环，transform 走合成器线程。
+     默认形态（进战斗加载）显示强尼 */
+  #ready .johnny{position:relative;width:46px;height:76px;overflow:hidden;flex:none;
+    filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+  #ready .johnny i{position:absolute;top:0;bottom:0;left:0;width:276px;
+    background:url('assets/ui/johnny-walk.png') left center/276px 76px repeat-x;
+    animation:ldWalk .84s steps(6) infinite}
+  @keyframes ldWalk{to{transform:translateX(-276px)}}
+  /* 佐助疾跑：6 帧序列条（assets/ui/sasuke-run.png 606x112，单帧 101x112 → 显示 64x71）。
+     只在 .stage2（一局完了→下一局/回选人过渡）出现 */
+  #ready .sasuke{display:none;position:relative;width:64px;height:71px;overflow:hidden;flex:none;
+    filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
+  #ready .sasuke i{position:absolute;top:0;bottom:0;left:0;width:606px;
+    background:url('assets/ui/sasuke-run.png') left center/606px 71px repeat-x;
+    animation:ldRun .72s steps(6) infinite}
+  @keyframes ldRun{to{transform:translateX(-606px)}}
+  #ready.stage2 .johnny{display:none}
+  #ready.stage2 .sasuke{display:block}
+  #ready .sub{position:absolute;bottom:3.2vh;left:0;right:0;text-align:center;
+    font-size:12px;color:rgba(240,246,255,.78);letter-spacing:.04em;
+    text-shadow:0 1px 6px rgba(0,0,0,.7)}
+
+  /* ---------- 虚拟手柄（触屏 / Android App） ---------- */
+  #pad{position:fixed;inset:0;z-index:35;pointer-events:none;display:none;
+    user-select:none;-webkit-user-select:none;touch-action:none}
+  #pad.on{display:block}
+  #pad button{pointer-events:auto;cursor:pointer;border:0;font-family:inherit;
+    background:rgba(12,15,22,.42);border:1px solid rgba(180,195,215,.35);
+    color:#dfe6f0;backdrop-filter:blur(2px);touch-action:none;user-select:none;
+    -webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+  #pad button:active,#pad button.pressed{background:rgba(255,59,48,.4);
+    border-color:rgba(255,59,48,.85);color:#fff}
+  /* 摇杆（拖动注入方向键，贴左下角） */
+  #pad .joy{pointer-events:auto;position:absolute;left:0;bottom:0;width:170px;height:170px;border-radius:50%;
+    background:radial-gradient(circle at 50% 40%,rgba(30,36,48,.55),rgba(6,8,12,.78));
+    border:1px solid #2a3140;box-shadow:inset 0 4px 18px rgba(0,0,0,.5);touch-action:none;cursor:grab}
+  #pad .joy::before{content:'';position:absolute;inset:14px;border-radius:50%;border:1px dashed #39414f}
+  #pad .joy.grabbing{cursor:grabbing}
+  #pad .joy .tick{position:absolute;color:#4c5670;font-size:12px;font-weight:900;pointer-events:none}
+  #pad .joy .tick.u{left:50%;top:4px;transform:translateX(-50%)}
+  #pad .joy .tick.d{left:50%;bottom:4px;transform:translateX(-50%)}
+  #pad .joy .tick.l{left:6px;top:50%;transform:translateY(-50%)}
+  #pad .joy .tick.r{right:6px;top:50%;transform:translateY(-50%)}
+  #pad .joy .stick{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#5a6678,#232a36 70%);
+    border:1px solid #4c5670;box-shadow:0 6px 14px rgba(0,0,0,.55),inset 0 3px 6px rgba(255,255,255,.15);
+    pointer-events:none;transition:transform .05s linear}
+  #pad .joy .stick .cap{position:absolute;inset:16px;border-radius:50%;
+    background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.25),transparent)}
+  #pad .joy .dir{position:absolute;left:50%;top:-24px;transform:translateX(-50%);font-family:Consolas,monospace;
+    font-size:12px;color:var(--gold);white-space:nowrap;pointer-events:none}
+  /* 攻击键：格斗 6 键（2×3） */
+  #pad .bt{position:absolute;right:18px;bottom:22px;width:170px;height:238px}
+  #pad .bt button{position:absolute;width:76px;height:76px;border-radius:50%;font-size:20px;font-weight:900;
+    background:radial-gradient(circle at 35% 30%,rgba(90,102,120,.6),rgba(16,20,28,.72));
+    border:1px solid rgba(255,255,255,.35);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+  #pad .bt button small{display:block;font-size:9px;font-weight:700;letter-spacing:.1em;margin-top:1px;opacity:.85}
+  #pad .bt button:active,#pad .bt button.pressed{filter:brightness(1.35)}
+  #pad .bt .a{left:0;bottom:158px}
+  #pad .bt .b{right:0;bottom:158px}
+  #pad .bt .c{left:0;bottom:78px}
+  #pad .bt .x{right:0;bottom:78px}
+  #pad .bt .y{left:0;bottom:0}
+  #pad .bt .z{right:0;bottom:0}
+  #pad .joyu{position:absolute;left:26px;bottom:200px;font-size:10.5px;color:var(--dim);letter-spacing:.1em}
+  #pad .stbtn{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);cursor:pointer;font-family:inherit;
+    width:64px;height:40px;border-radius:9px;font-size:11px;font-weight:900;letter-spacing:.12em;color:#fff;
+    background:rgba(200,160,40,.5);border:1px solid #7a6420}
+
+  /* ---------- 手机竖屏（一加6 等安卓 ≈412×732 CSS px） ----------
+     注意必须放在 #skills/#pad/#facebar 基础规则之后——媒体查询不加权重大小，
+     放前面会被后面的同权重规则按源顺序覆盖（2026-11-25 实测踩过）。
+     选人屏放弃三栏（412px 塞不下 3 列），改上下分区：
+     行1 = P1/P2 面板并排（两段式本来就只有一侧激活），行2 = 中栏名单通栏滚动。 */
+  @media (max-width:560px){
+    /* 生存进度弹窗：手机上按钮加高（触屏热区）+ 标题收小 */
+    #survpick .box{padding:18px 16px}
+    #survpick h2{font-size:16px}
+    #survpick .sub{font-size:11.5px}
+    #survpick .sp-btn{font-size:13px;padding:13px 0}
+    /* topbar 收成一行：大标题藏掉、菜单/模式钮压缩、「人数」文字标签隐藏 ——
+       412px 宽下 chips 会 wrap 到第二行并压进 stage 盖住面板标题（2026-11-27 实测） */
+    #sel-title{display:none}
+    #menuwrap{top:9px;left:10px}
+    #menuwrap .menubtn{padding:5px 12px;font-size:11px}
+    .topbar{top:10px;left:104px;right:8px;gap:3px;flex-wrap:nowrap}
+    .topbar>*{flex:none;white-space:nowrap}   /* 防容器不够宽时把钮文字挤成竖排 */
+    .topbar .tb{padding:3px 6px;font-size:10px;letter-spacing:.04em}
+    .topbar .cnt{margin-left:2px;font-size:0;gap:3px}
+    .topbar .cnt .chip{font-size:9.5px;padding:3px 6px}
+    #padtog{padding:3px 6px;font-size:9.5px}
+    #select .stage{left:8px;right:8px;top:70px;bottom:120px;gap:8px;
+      grid-template-columns:1fr 1fr;grid-template-rows:auto minmax(0,1fr)}
+    #select .panel.p1{grid-column:1;grid-row:1}
+    #select .panel.p2{grid-column:2;grid-row:1}
+    #select .mid{grid-column:1/-1;grid-row:2;min-height:0}
+    /* 面板压扁：出场位一行小瓦片，大头像定高（auto 行内 flex:1 会塌成 0）。
+       2026-11-27 二轮压扁：目标名单 ≥2 行完整可见（之前只有 1.5 行）——
+       meta 整行藏掉（plate 上已有同名信息）、portrait 120→100、phead/slots 压矮 */
+    #select .panel .phead{padding:3px 9px 2px}
+    #select .panel.p1 .phead{padding-right:14px}
+    #select .panel.p2 .phead{padding-left:14px}
+    #select .slots{padding:0 8px 4px}
+    #select .panel.p2 .slots{padding-left:12px}
+    #select .slot .th{height:28px}
+    #select .portrait{flex:none;height:100px;margin:0 7px}
+    #select .plate{padding:3px 8px 5px}
+    #select .plate .nm{font-size:14px}
+    #select .panel .meta{display:none}
+    #select .panel.p2.sysrand .surnote{font-size:8.5px;padding:0 8px 6px}
+    /* 中栏：立绘压矮、名单区自身滚动，塞进剩余高度。
+       grid-auto-rows：手机浏览器（含安卓 WebView）里，「flex:1 受限高度 + overflow-y:auto」的
+       auto 行 grid 会出现卡片内容不贡献行高的 Blink quirk（卡片塌成 border+padding 的细条，
+       2026-11-26 一加6 横屏实测），必须显式给行高 minmax 才能正常显示 —— 2026-11-26 修 */
+    #select .mid .hlab{display:none}
+    #select .mugfig{height:26px}
+    /* minfo 压成单行：实体 id（plate 上已有）藏掉，防窄屏折两行 */
+    #select .minfo{gap:4px;padding:2px 7px 0;font-size:9.5px;white-space:nowrap;overflow:hidden}
+    #select .minfo .tfname{font-size:11px}
+    #select .minfo .ent{display:none}
+    .listrow{height:20px;gap:6px}
+    .phasebar{height:16px;font-size:8.5px;gap:4px}
+    .phasebar span{padding:0 4px;height:14px}
+    .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:4px;grid-auto-rows:minmax(62px,auto)}
+    #select .rozlist .k .fig{height:24px}
+    #select .rozlist .k .sub{display:none}
+    #select .foot{left:8px;right:8px;bottom:8px}
+    .survbar{top:50px;left:50%;right:auto;transform:translateX(-50%);height:14px;padding:0 9px;gap:6px}
+    .survbar .sb-tag{display:none}
+    .survbar .sb-text{font-size:9.5px}
+    .namebar{flex:1 1 100%;padding:4px 9px}
+    .namebar .ent{display:none}
+    #btn-fight{padding:6px 18px;font-size:12.5px;letter-spacing:.14em;text-indent:.14em}
+    #pad.selmode{bottom:106px}
+    /* 手柄再缩一档：412px 宽内摇杆与六键互不重叠 */
+    #pad .joy{transform:scale(.72)}
+    #pad .bt{transform:scale(.72);right:6px}
+    #pad .stbtn{transform:translateX(-50%) scale(.72)}
+    /* 战斗层：技能面板变窄上移，facebar 压扁 */
+    #skills{right:6px;bottom:218px;width:172px;gap:5px}
+    #skills button{padding:7px;font-size:10.5px}
+    #skills button b{font-size:9px}
+    #facebar .face{padding:5px 8px;gap:7px}
+    #facebar .glyph{width:40px;height:40px;font-size:15px}
+    #facebar .muglyph{width:36px;height:36px;font-size:10px}
+    #facebar .nm b{font-size:11px}
+    #facebar .nm i{font-size:8.5px}
+    #facebar .rec{display:none}
+    #headav .ha .pic{width:38px;height:38px;font-size:14px}
+  }
+
+  /* ---------- 手机横屏（一加6 横过来 ≈732×412 CSS px）----------
+     高度只有 ~412：选人屏压缩中栏（名单自身滚动）；战斗层六键再缩、
+     技能面板贴上去，facebar 上提到引擎血条正下方（横屏 canvas 高 412，血条底边 ≈69px）。 */
+  @media (max-width:920px) and (max-height:500px){
+    #sel-title{font-size:22px}
+    /* 生存进度条：横屏顶部没有空档（topbar 到 56、stage 顶 52），
+       放底部空隙（stage 底 ≈294 与 foot 顶 ≈334 之间）居中悬浮 */
+    .survbar{top:auto;bottom:82px;height:13px;padding:0 8px}
+    .survbar .sb-text{font-size:8.5px}
+    #select .stage{top:52px;bottom:104px;left:8px;right:8px;gap:8px;
+      grid-template-columns:clamp(150px,24%,190px) minmax(0,1fr) clamp(120px,20%,160px)}
+    #select .panel .phead{padding:5px 9px 2px}
+    #select .slots{padding:0 8px 4px}
+    #select .slot .th{height:28px}
+    #select .portrait{margin:0 7px}
+    #select .plate{padding:3px 8px 5px}
+    #select .plate .nm{font-size:14px}
+    #select .meta{padding:4px 8px 5px;font-size:9.5px;gap:2px}
+    #select .meta .row:nth-child(2){display:none}
+    /* 手机横屏：藏中栏标题、立绘再压矮，把高度让给选人列表（同竖屏，需显式行高防塌） */
+    #select .mid .hlab{display:none}
+    #select .mugfig{height:36px}
+    #select .minfo{padding:2px 8px 0;font-size:10px;gap:6px}
+    #select .minfo .tfname{font-size:11.5px}
+    .listrow{height:20px;gap:6px}
+    .phasebar{height:16px;font-size:8.5px;gap:4px}
+    .phasebar span{padding:0 4px;height:14px}
+    .okbtn{width:calc(100% - 14px);margin:0 7px 4px;height:20px;font-size:9.5px}
+    .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;gap:4px;grid-auto-rows:minmax(52px,auto)}
+    #select .rozlist .k{padding:3px 5px 4px}
+    #select .rozlist .k .fig{height:22px}
+    #select .rozlist .k .nm{font-size:9.5px;margin-top:2px}
+    #select .rozlist .k .sub{display:none}
+    #select .foot{left:8px;right:8px;bottom:8px;height:56px}
+    .namebar{padding:4px 9px}
+    #btn-fight{padding:6px 18px;font-size:12.5px}
+    #pad.selmode{bottom:80px}
+    /* 战斗层：六键 .62、技能面板贴上去，facebar 上提 */
+    #pad .joy{transform:scale(.68)}
+    #pad .bt{transform:scale(.62);right:6px}
+    #pad .stbtn{transform:translateX(-50%) scale(.62);bottom:16px}
+    #skills{right:6px;bottom:172px;width:176px;gap:4px}
+    #skills button{padding:5px 6px;font-size:10px;line-height:1.3}
+    /* 键序提示改行内跟在技能名后：面板压成单行钮（3 行 ≈90px），避免顶进 facebar */
+    #skills button b{display:inline;margin-left:5px;font-size:8.5px;margin-top:0}
+    #facebar{top:72px;left:8px;right:8px}
+    #facebar .face{padding:4px 8px;gap:6px}
+    #facebar .glyph{width:36px;height:36px;font-size:14px}
+    #facebar .muglyph{width:32px;height:32px}
+    #facebar .nm b{font-size:10.5px}
+    #facebar .nm i{font-size:8px}
+    #facebar .rec{display:none}
+    #headav .ha .pic{width:36px;height:36px;font-size:13px}
+  }
+
+  /* ---------- 超矮横屏（一加6 真机实测 751×307，横屏档之下再压一档） ----------
+     307px 高按横屏档的预留（top52 + bottom104 + 中栏家具 ~114）算下来名单只剩 37px
+     —— 一行都放不下，「选人连列表都看不见」（2026-11-27 实机截图证实，矩阵 gridH:0）。
+     原则：这个高度下「看见可选的人」优先 —— 名单保底 3 行，面板实体保留（面板里
+     本来就有同款动画），中栏立绘区藏掉、标题藏掉、底部名字条压扁。 */
+  @media (max-width:920px) and (max-height:380px){
+    /* 头部：大标题藏掉，菜单/模式 chips 收成一行贴顶，stage 预留 52→36 */
+    #sel-title{display:none}
+    #menuwrap .menubtn{padding:3px 10px;font-size:10px}
+    .topbar{top:7px;left:112px;right:10px;gap:5px}
+    .topbar .tb{padding:3px 10px;font-size:10px}
+    #select .stage{top:36px;bottom:50px;left:6px;right:6px;gap:6px;
+      grid-template-columns:clamp(128px,21%,156px) minmax(0,1fr) clamp(104px,17%,132px)}
+    /* 左右面板：出场位/确定/实体区（min-height 保底）/meta 全保留 */
+    #select .panel .phead{padding:2px 7px 1px;font-size:8.5px}
+    #select .slots{padding:0 6px 2px;gap:4px}
+    #select .slot .th{height:22px}
+    #select .portrait{flex:1 1 auto;min-height:92px;margin:0 5px}
+    #select .plate{padding:2px 6px 3px}
+    #select .plate .nm{font-size:12px}
+    #select .plate .job{font-size:8px;padding:1px 6px}
+    #select .meta{padding:2px 6px 3px;font-size:8.5px;gap:1px}
+    .okbtn{width:calc(100% - 12px);margin:0 6px 3px;height:18px;font-size:9px}
+    /* 中栏：立绘区藏掉（左右面板已有同款实体动画），信息压一行，名单 ≥3 行 */
+    #select .mugfig{display:none}
+    #select .minfo{padding:1px 6px 0;font-size:9px;gap:5px}
+    #select .minfo .tfname{font-size:10px}
+    .listrow{height:16px;gap:5px}
+    .qbtn{padding:0 5px;font-size:9px}
+    .phasebar{height:14px;font-size:8px;gap:3px}
+    .phasebar span{padding:0 3px;height:12px}
+    .rozlist{flex:1 1 auto;min-height:96px;overflow-y:auto;align-content:start;gap:3px;grid-auto-rows:minmax(44px,auto)}
+    #select .rozlist .k{padding:2px 4px 3px;gap:4px}
+    #select .rozlist .k .fig{height:18px}
+    #select .rozlist .k .nm{font-size:8.5px;margin-top:1px}
+    /* 底部：名字条压扁、开始钮缩小，stage 预留 104→50；手柄贴底（面板可能被
+       摇杆压到一角 —— 手柄可收，列表可见是刚需） */
+    #select .foot{left:6px;right:6px;bottom:4px;height:42px;gap:4px}
+    .namebar{padding:3px 8px;gap:6px}
+    .namebar .role{font-size:11px}
+    #btn-fight{padding:5px 14px;font-size:11px}
+    #pad.selmode{bottom:28px}
+    #pad .joy{transform:scale(.6)}
+    #pad .bt{transform:scale(.55);right:4px}
+    #pad .stbtn{transform:translateX(-50%) scale(.55);bottom:8px}
+  }
+
+  /* ---------- 系统设置 ---------- */
+  #btn-settings{cursor:pointer;font-family:inherit;font-size:15px;
+    font-weight:900;letter-spacing:.22em;padding:13px 34px;border-radius:8px;
+    border:1px solid var(--line);color:var(--txt);background:#12161f;transition:.16s}
+  #btn-settings:hover{border-color:#3b4557;color:#fff}
+  /* ---------- 系统设置（原型 settings.html 同款整页 wrap 880） ---------- */
+  #settings{position:fixed;inset:0;z-index:70;display:none;background:#0b0f1a;overflow:auto;padding:34px 0 20px}
+  #settings.on{display:block}
+  #settings .wrap{width:min(880px,94vw);margin:0 auto}
+  #settings .crumb{font-size:12px;margin-bottom:14px}
+  #settings .crumb a{color:var(--cyan);cursor:pointer}
+  #settings h1{font-size:26px;font-weight:900;letter-spacing:.06em}
+  #settings .sub{color:var(--dim);font-size:13px;margin:8px 0 20px}
+  #st-tabs{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+  #st-tabs button{cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:800;letter-spacing:.08em;
+    padding:9px 22px;border-radius:22px;background:transparent;border:1px solid #2a3346;color:var(--dim)}
+  #st-tabs button.on{color:#ff5a50;border-color:var(--hot);background:rgba(255,59,48,.07)}
+  .stpane{display:none}
+  .stpane.on{display:block}
+  .pane-title{font-size:14px;font-weight:800;letter-spacing:.04em;color:var(--cyan);margin-bottom:8px}
+  .keygrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+  @media (max-width:720px){.keygrid{grid-template-columns:1fr}}
+  .krow{display:flex;align-items:center;background:#10141f;border:1px solid #1e2534;border-radius:8px;
+    padding:9px 8px 9px 16px}
+  .krow span{font-size:13.5px;color:#c3ccd9}
+  .krow button{margin-left:auto;cursor:pointer;font-family:Consolas,monospace;font-weight:700;font-size:13px;
+    min-width:130px;padding:8px 0;border-radius:6px;background:#1a2130;border:1px solid #2a3346;color:var(--txt);text-align:center}
+  .krow button:hover{border-color:#3b4557}
+  .krow button.listen{border-color:var(--gold);color:var(--gold);animation:bl .8s infinite}
+  .krow button.dup{border-color:var(--hot);color:#ffb4ad}
+  @keyframes bl{50%{opacity:.45}}
+  .presetrow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:720px){.presetrow{grid-template-columns:1fr}}
+  .preset{cursor:pointer;text-align:left;padding:14px 16px;border-radius:10px;font-family:inherit;color:var(--txt);
+    background:#10141f;border:1px solid #2a3346;transition:.15s}
+  .preset:hover{border-color:#3b4557}
+  .preset.on{border-color:var(--gold);background:rgba(255,194,51,.06)}
+  .preset b{font-size:14px;font-weight:900}
+  .preset .d{font-size:11px;color:var(--dim);margin-top:6px;line-height:1.7}
+  .preset .tag{float:right;font-size:10px;color:var(--gold);letter-spacing:.1em}
+  .setting-line{display:flex;align-items:center;background:#10141f;border:1px solid #1e2534;border-radius:8px;
+    padding:12px 16px;margin-bottom:10px;gap:10px}
+  .setting-line label{font-size:13.5px;flex:none}
+  .setting-line .hint{font-size:11px;color:var(--dim)}
+  .setting-line select{font-family:inherit;font-size:13px;padding:7px 12px;border-radius:7px;
+    background:#1a2130;border:1px solid #2a3346;color:var(--txt);margin-left:auto}
+  .setting-line input[type=range]{margin-left:auto;width:180px;accent-color:#ff3b30}
+  .setting-line .val{font-family:Consolas,monospace;font-size:12px;color:var(--cyan);width:34px;text-align:right}
+  #settings .stfoot{display:flex;gap:12px;margin-top:22px;padding-top:16px;border-top:1px solid #1e2534}
+  #settings .stfoot button{flex:1;cursor:pointer;font-family:inherit;font-size:13.5px;font-weight:800;letter-spacing:.14em;
+    padding:12px 0;border-radius:9px;border:1px solid #2a3346;background:#10141f;color:var(--txt)}
+  #settings .stfoot button:hover{border-color:var(--cyan)}
+  #settings .stfoot .primary{border-color:#5a2a28;background:rgba(255,59,48,.1);color:#ffb4ad}
+  /* 设置里的「服务器连接 / 登录」 */
+  .connbox{border:1px solid #1e2534;border-radius:10px;padding:16px}
+  .connrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .connrow:last-child{margin-bottom:0}
+  .connrow input[type=text],.connrow input[type=password],.connrow input[type=url]{
+    font-family:inherit;font-size:13px;padding:8px 10px;border-radius:7px;
+    background:#1a2130;border:1px solid #2a3346;color:var(--txt);flex:1;min-width:150px}
+  .connrow input:focus{outline:none;border-color:var(--cyan)}
+  .connrow button{cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:8px 16px;
+    border-radius:7px;border:1px solid #2a3346;background:#1a2130;color:var(--txt)}
+  .connrow button:hover{border-color:var(--cyan)}
+  .connrow button.primary{background:rgba(255,59,48,.14);border-color:#5a2a28;color:#ffb4ad}
+  .connstate{font-size:12px;padding:3px 10px;border-radius:12px;border:1px solid #2a3346;color:var(--dim);display:inline-block}
+  .connstate.ok{color:#2ecc71;border-color:#1f5c38}
+  .connstate.err{color:#ff5a50;border-color:#5a2a28}
+  .connstate.idle{color:var(--dim)}
+  .tab2{display:flex;gap:8px;margin-bottom:10px}
+  .tab2 button{cursor:pointer;font-family:inherit;font-size:12px;font-weight:700;padding:6px 18px;border-radius:16px;
+    background:#10141f;border:1px solid #2a3346;color:var(--dim)}
+  .tab2 button.on{color:#fff;border-color:var(--cyan)}
+  .formmsg{font-size:12.5px;color:var(--cyan);min-height:18px;margin-top:10px}
+  .formmsg.err{color:#ffb4ad}
+  .formmsg.ok{color:#7ee2a8}
+
+  /* ---------- 故事联动（原型 story-list.html / roster-bind.html 同款整页 stage） ---------- */
+  #story{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:32px;
+    background:radial-gradient(1100px 640px at 30% -12%,#101a2a 0%,var(--bg) 62%)}
+  #story.on{display:flex}
+  #story .stage{width:min(680px,100%);max-height:calc(100vh - 64px);display:flex;flex-direction:column}
+  #story.rostering .stage{width:min(780px,100%)}
+  #story .head{display:flex;align-items:center;gap:14px;margin-bottom:22px;flex-shrink:0}
+  #story .head a{color:var(--cyan);font-size:13px;cursor:pointer}
+  #story .head h1{font-size:18px;font-weight:900;letter-spacing:.28em}
+  #story .hint{font-size:12px;color:var(--dim);margin-bottom:16px;letter-spacing:.06em;flex-shrink:0}
+  #story .hint.ok{color:#7ee2a8}
+  #story .hint.err{color:#ffb4ad}
+  #story .sesslist{overflow-y:auto;min-height:0}
+  .sess{width:100%;text-align:left;cursor:pointer;font-family:inherit;color:var(--txt);display:flex;gap:14px;align-items:center;
+    background:rgba(17,20,27,.88);border:1px solid var(--line);border-radius:12px;padding:15px 18px;margin-bottom:10px;transition:.16s}
+  .sess:hover{border-color:var(--gold);transform:translateY(-2px);box-shadow:0 8px 22px rgba(255,194,51,.1)}
+  .sess.on{border-color:var(--gold)}
+  .sess .ic{width:44px;height:44px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;font-size:20px;
+    background:linear-gradient(135deg,#232c3f,#12161f);border:1px solid var(--line)}
+  .sess .t{font-size:15px;font-weight:800;letter-spacing:.04em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .sess .d{font-size:11.5px;color:var(--dim);margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .sess .meta{margin-left:auto;text-align:right;font-size:10.5px;color:#5a6478;line-height:1.8;flex:none}
+  .sess .cur{color:var(--gold);font-size:10px;letter-spacing:.1em}
+  /* 实体绑定行（原型 roster-bind：1fr 30px 1fr 三栏） */
+  /* #charrows 不是 .stage 的直接 flex 子项（中间隔着 #story-roster），
+     收缩链必须在 #story-roster 上接通，否则列表撑爆 stage、整体溢出被裁——
+     表现就是「13 行绑到底、看不见滚动条也看不见保存按钮」 */
+  #story-roster{min-height:0}
+  #story-roster.flexon{flex:1;display:flex;flex-direction:column}
+  #story-roster .stfoot{flex-shrink:0}
+  #charrows{overflow-y:auto;min-height:0;flex:1;padding-right:4px}
+  .brow{display:grid;grid-template-columns:1fr 30px 1fr;gap:0 10px;align-items:center;
+    background:rgba(17,20,27,.88);border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-bottom:9px}
+  .brow .tf,.brow .mg{display:flex;gap:12px;align-items:center;min-width:0}
+  .brow .ava,.brow .mava{width:46px;height:46px;border-radius:9px;flex:none;display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:18px;color:#fff;overflow:hidden}
+  .brow .ava{background:linear-gradient(135deg,#31435f,#1b2436)}
+  .brow .ava img,.brow .mava img{width:100%;height:100%;object-fit:cover}
+  .brow .mava{color:#dfe6f0;border:1px solid var(--line);
+    background:repeating-conic-gradient(#1c2230 0 25%,#10141c 0 50%) 0 0/12px 12px}
+  .brow .nm{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brow .job{display:inline-block;font-size:9.5px;letter-spacing:.12em;color:var(--gold);
+    border:1px solid #4d3d12;border-radius:12px;padding:1.5px 8px;margin-top:3px}
+  /* 主角角标（roleType=player）：故事玩家一眼看到自己 */
+  .brow .roletag{font-style:normal;font-size:9px;letter-spacing:.1em;color:var(--cyan);
+    border:1px solid rgba(58,209,255,.4);border-radius:12px;padding:1px 7px;margin-left:7px;
+    vertical-align:1px}
+  /* 关键帧模式标记：some=抽关键帧 / all=全替关键帧 */
+  .brow .kf{display:inline-block;font-size:9px;letter-spacing:.1em;color:#9fb6d8;
+    border:1px solid rgba(159,182,216,.32);border-radius:12px;padding:1.5px 8px;margin-top:3px;margin-left:5px}
+  .brow.hero{border-color:rgba(58,209,255,.35);background:rgba(20,32,44,.9)}
+  .brow .mid{color:#39414f;text-align:center;font-size:15px}
+  .brow select{font-family:inherit;font-size:13px;padding:7px 9px;border-radius:7px;background:#0d1017;
+    border:1px solid var(--line);color:var(--txt);cursor:pointer;flex:1;min-width:0}
+  .brow select:hover{border-color:var(--cyan)}
+  #story .stfoot{display:flex;margin-top:18px;flex-shrink:0}
+  #story .stfoot button{flex:1;cursor:pointer;font-family:inherit;font-size:14px;font-weight:900;letter-spacing:.24em;text-indent:.24em;
+    padding:14px 0;border-radius:11px;border:1px solid #4d3d12;background:linear-gradient(180deg,#1d1708,#120e05);
+    color:var(--gold);transition:.16s}
+  #story .stfoot button:hover{box-shadow:0 6px 18px rgba(255,194,51,.15)}
+  #story .stfoot button.ghost{color:var(--cyan);border-color:#1d3a4a;
+    background:linear-gradient(180deg,#0a1a22,#071218);text-indent:.24em}
+  #story .stfoot button.ghost:hover{box-shadow:0 6px 18px rgba(79,195,247,.15)}
+
+  /* 失焦/切后台遮罩 */
+  #cover{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    flex-direction:column;gap:10px;background:rgba(4,5,8,.86);backdrop-filter:blur(3px);cursor:pointer}
+  #cover.on{display:flex}
+  #cover .t{font-size:20px;font-weight:900;letter-spacing:.08em}
+  #cover .d{font-size:13px;color:var(--dim)}
+  #cover .k{font-size:12px;color:#5d687a;margin-top:6px}

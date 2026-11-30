@@ -18,6 +18,11 @@ const www = path.join(here, 'www');
 const rootFiles = ['index.html', 'vfs.js', 'ff-decode.js', 'wasm_exec.js', 'ikemen.wasm',
   'assets/ui/johnny-walk.png', 'assets/ui/sasuke-run.png', 'assets/ui/load-bg.jpg',
   'assets/ui/load-bg-neon.jpg'];
+
+// Vue dist/：webapp/ 构建产物（index.html + assets/*）。存在则整目录进 APK，
+// Capacitor 的 webDir server 会按 /dist/index.html 服务（serve.cjs 同口径 dist 优先）。
+const distDir = path.join(root, 'dist');
+const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
 // ikemen-fs 内排除的目录/文件（不需要进 APK 的开发产物）
 const vfsExclude = new Set(['.bak']);
 
@@ -47,5 +52,11 @@ for (const f of rootFiles) {
   copy(src, path.join(www, f));
 }
 copy(path.join(root, 'ikemen-fs'), path.join(www, 'ikemen-fs'));
+
+// Vue dist/ 构建产物：存在则拷进 www/dist/（APK 内 dist 优先路由同 serve.cjs 口径）
+if (hasDist) {
+  copy(distDir, path.join(www, 'dist'));
+  console.log('[dist] Vue 构建产物已同步 → www/dist/');
+}
 
 console.log(`sync 完成: ${n} 个文件, ${(bytes / 1048576).toFixed(1)} MB → www/`);

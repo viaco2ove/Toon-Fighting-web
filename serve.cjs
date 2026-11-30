@@ -1135,7 +1135,14 @@ http.createServer((req, res) => {
   const query = new URLSearchParams(rawUrl.split('?')[1] || '');
   if (urlPath.startsWith('/api/')) return handleApi(req, res, urlPath, query);
   let p = urlPath;
-  if (p === '/' || p === '') p = '/index.html';
+  // [toon-vue] 过渡期路由（2026-11-30）：根路径保持旧版（功能全量），
+  // Vue 版走显式 /dist/index.html（烟测 probe-vue-* 全绿但故事绑定/技能条未追平）。
+  // 追平后翻转：把 USE_DIST 改 true（或删除此判断直接 dist 优先）。
+  if (p === '/' || p === '') {
+    const distIndex = path.join(ROOT, 'dist', 'index.html');
+    const USE_DIST = false;   // ← Vue 版追平后改 true
+    p = (USE_DIST && fs.existsSync(distIndex)) ? '/dist/index.html' : '/index.html';
+  }
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('forbidden'); }
   fs.stat(file, (err, st) => {

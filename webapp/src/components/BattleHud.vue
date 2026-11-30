@@ -1,0 +1,55 @@
+<script setup>
+// 战斗层 HUD 组件：保留旧 DOM id（facebar/speech/rann/countdown/tools/hud/aibad/
+// warn/keyecho/headav/ready/cover），探针零改动。数据接线在迁移后期逐块完成。
+</script>
+
+<template>
+  <div>
+    <div id="hud"><b>P1</b> ←↑↓→ 移动 · <b>Z</b> 轻拳 · <b>X</b> 中拳 · <b>C</b> 重拳 · <b>A/S/D</b> 组合 · <b>Enter</b> 确认</div>
+    <div id="facebar"></div>
+    <div id="aibad"></div>
+    <div id="speech"></div>
+    <div id="rann"><div><span class="rann-big" id="rann-big"></span><span class="rann-sub" id="rann-sub"></span></div></div>
+    <div id="tools">
+      <button id="btn-menu">菜 单</button>
+      <button id="btn-change">换人重打</button>
+    </div>
+    <div id="skills"></div>
+    <div id="countdown"><div class="num" id="cd-num"><i class="s3">3</i><i class="s2">2</i><i class="s1">1</i><i class="go">开打！</i></div></div>
+    <div id="bmenu">
+      <div class="box">
+        <h2 id="bm-title">菜 单</h2>
+        <div class="sub" id="bm-sub"></div>
+        <div id="bm-practice" style="display:none">
+          <div class="pane-title">对手行为（练习模式 · 即时生效）</div>
+          <div id="bm-dummy"></div>
+        </div>
+        <div class="pane-title" style="margin-top:12px">当前角色招式</div>
+        <div id="bm-moves"></div>
+        <div class="stfoot">
+          <span class="hint" id="bm-hint"></span>
+          <button id="bm-close">关 闭</button>
+        </div>
+      </div>
+    </div>
+    <div id="warn"></div>
+    <div id="keyecho"></div>
+    <div id="headav"></div>
+    <div id="focusTip">点一下画面，把键盘焦点交给游戏</div>
+    <div id="ready">
+      <div class="band">
+        <div class="tx">加载中<i>.</i><i>.</i><i>.</i></div>
+        <div class="bar"><i></i></div>
+        <div class="sync">同步中</div>
+        <div class="johnny"><i></i></div>
+        <div class="sasuke"><i></i></div>
+      </div>
+      <div class="sub">首次要等引擎把 sff / snd 拉下来，之后会快很多</div>
+    </div>
+    <div id="cover">
+      <div class="t">游戏已暂停</div>
+      <div class="d" id="cover-d">窗口不在前台，浏览器正在降频</div>
+      <div class="k">点这里回到游戏</div>
+    </div>
+  </div>
+</template>

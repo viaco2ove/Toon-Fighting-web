@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>TOON·FIGHTING</title>
+</head>
+<body>
+  <div id="app"></div>
+  <!-- 引擎侧 vendor（Vue 不打包）：vfs 先于 wasm_exec 装载；路径全部根绝对（/dist/ 页面下相对路径会错位） -->
+  <script src="/ff-decode.js"></script>
+  <script src="/vfs.js"></script>
+  <script src="/wasm_exec.js"></script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

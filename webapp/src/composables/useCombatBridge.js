@@ -1,0 +1,79 @@
+// 引擎桥接组合式函数：TF_* console.log 协议 + save/tf-cmd.ini 命令桥
+// 从旧 index.html 原样平移 —— 这是引擎的唯一出站信号路径，不许改行为。
+// 注意：console.log 拦截必须在引擎启动前装好（全局单次安装）。
+import { reactive } from 'vue';
+
+export const engineState = reactive({
+  fightReady: false,
+  settled: false,
+  headPos: { 1: null, 2: null },
+  headCam: { zoom: 1, gw: 320, gh: 240 },
+  cmdSeq: 0,
+});
+
+// ---- 探针观测点要求的日志环（容量与旧版一致） ----
+export const logs = {
+  fight: [],
+  heal: [],
+  dmg: [],
+};
+
+let hookInstalled = false;
+const handlers = {};
+
+/** 注册 TF_* 信号处理器（组件/组合式函数在 setup 里调） */
+export function onTfSignal(kind, fn) {
+  (handlers[kind] = handlers[kind] || []).push(fn);
+}
+
+/** 全局安装 console.log 拦截 —— main.js 里 App 挂载前调用一次 */
+export function installEngineConsoleHook() {
+  if (hookInstalled) return;
+  hookInstalled = true;
+  const orig = console.log.bind(console);
+  console.log = function (...args) {
+    try {
+      const line = args.map((a) => (typeof a === 'string' ? a : '')).join('');
+      const dispatch = (tag, kind) => {
+        const i = line.indexOf(tag);
+        if (i !== -1) {
+          const payload = line.slice(i + tag.length).trim();
+          for (const fn of handlers[kind] || []) {
+            try { fn(payload); } catch { /* 单个 handler 失败不影响其它 */ }
+          }
+        }
+      };
+      dispatch('TF_RESULT:', 'result');
+      dispatch('TF_HEAD:', 'head');
+      dispatch('TF_HIT:', 'hit');
+      dispatch('TF_HEAL:', 'heal');
+      dispatch('TF_OVER:', 'over');
+      dispatch('TF_FIGHT:', 'fight');
+      dispatch('TF_ROUND:', 'round');
+    } catch { /* 信号解析失败不影响游戏 */ }
+    return orig(...args);
+  };
+}
+
+// ---- 命令桥：save/tf-cmd.ini 写入（串行队列 + 180ms 间隔，防连发覆盖） ----
+let cmdQueue = Promise.resolve();
+let engineStartedFlag = false;
+export function setEngineStarted(v) { engineStartedFlag = v; }
+
+export function engineCmdFile(obj) {
+  cmdQueue = cmdQueue.then(() => new Promise((res) => {
+    try {
+      const fsx = globalThis.fs;
+      if (!fsx || !fsx.constants || !engineStartedFlag) { res(); return; }
+      const lines = ['[Cmd]', 'seq=' + (++engineState.cmdSeq)];
+      for (const k of Object.keys(obj)) if (obj[k] !== undefined && obj[k] !== null) lines.push(k + '=' + obj[k]);
+      const bytes = new TextEncoder().encode(lines.join('\n') + '\n');
+      fsx.open('save/tf-cmd.ini', fsx.constants.O_WRONLY | fsx.constants.O_CREAT | fsx.constants.O_TRUNC, 0o644, (e, fd) => {
+        if (e || fd == null) { res(); return; }
+        fsx.write(fd, bytes, 0, bytes.length, null, () => {
+          fsx.close(fd, () => { setTimeout(res, 180); });
+        });
+      });
+    } catch { res(); }
+  }));
+}

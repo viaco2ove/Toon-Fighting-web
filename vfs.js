@@ -350,7 +350,10 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
       // A mounted file SHADOWS the shipped one with the same vpath.
       const m = mounts.get(vpath);
       // Relative URL so the game works from any subfolder on a static host.
-      const url = m ? m.url : ('./ikemen-fs/file/' + encodeURIComponent(vpath).replace(/%2F/gi, '/')
+      // [toon-vue] 兜底层基址可被页面注入覆盖（globalThis.__tfVfsBase）：
+      // Vue 版页面在 /dist/index.html 下，'./ikemen-fs/file/' 会解析到
+      // /dist/ikemen-fs/...（404 → 引擎 panic）。不注入时行为与旧版完全一致。
+      const url = m ? m.url : ((globalThis.__tfVfsBase || './ikemen-fs/file/') + encodeURIComponent(vpath).replace(/%2F/gi, '/')
         + (globalThis.ikemenAssetStamp ? '?v=' + encodeURIComponent(globalThis.ikemenAssetStamp) : ''));
       const res = await fetch(url, { cache: 'no-cache' });
       if (!res.ok) throw enoent(vpath);
@@ -845,7 +848,7 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
     try {
       let cfg = contents.get('save/config.ini');
       if (!cfg && manifest.has('save/config.ini')) {
-        const r = await fetch('./ikemen-fs/file/save/config.ini', { cache: 'no-cache' });
+        const r = await fetch((globalThis.__tfVfsBase || './ikemen-fs/file/') + 'save/config.ini', { cache: 'no-cache' });
         if (r.ok) {
           cfg = new Uint8Array(await r.arrayBuffer());
           // ...and KEEP it, as fetchFile does with what it fetches: every

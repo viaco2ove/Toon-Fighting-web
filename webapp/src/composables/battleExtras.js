@@ -1,0 +1,94 @@
+// 战斗层增强组合式函数：headav（TF_HEAD 悬浮头像）+ speech（打字机气泡）
+// 旧 index.html l.6740-6869（headav）与 l.6285-6400（speech showSpeech）平移
+import { onTfSignal } from './useCombatBridge.js';
+
+// ---- headav：坐标包（游戏像素）→ CSS 像素换算（contain-fit） ----
+const headPos = { 1: null, 2: null };
+const headCam = { zoom: 1, gw: 320, gh: 240 };
+
+export function headScale() {
+  const cv = document.getElementById('ikemen-canvas');
+  if (!cv) return { sx: 1, sy: 1, ox: 0, oy: 0 };
+  const r = cv.getBoundingClientRect();
+  const engAspect = cv.width / cv.height;
+  let w = r.width, h = r.height;
+  if (r.width / r.height > engAspect) w = h * engAspect; else h = w / engAspect;
+  return { sx: w / headCam.gw, sy: h / headCam.gh, ox: r.left + (r.width - w) / 2, oy: r.top + (r.height - h) / 2 };
+}
+
+/** TF_HEAD:g=<zoom>,<gameW>,<gameH>|1:<x>,<y>|2:<x>,<y>（每 4 帧一包） */
+export function onHeadPos(payload) {
+  if (window.__tfMatchSettled) return; // 结算后引擎还会吐包——别把摘掉的挂回来
+  for (const part of String(payload).split('|')) {
+    const g = /^g=([\d.]+),(\d+),(\d+)$/.exec(part.trim());
+    if (g) {
+      headCam.zoom = Math.max(0.01, parseFloat(g[1]) || 1);
+      headCam.gw = Number(g[2]) || 320;
+      headCam.gh = Number(g[3]) || 240;
+      continue;
+    }
+    const m = /^(\d+):(-?[\d.]+),(-?[\d.]+)/.exec(part.trim());
+    if (!m) continue;
+    headPos[Number(m[1])] = { x: parseFloat(m[2]), y: parseFloat(m[3]) };
+  }
+  layoutHeadAvatars();
+}
+
+export function layoutHeadAvatars() {
+  const el = document.getElementById('headav');
+  if (!el) return;
+  const st = window.__tfSettingsBattle || {};
+  if (st.headAvatar === false) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  for (const side of [1, 2]) {
+    const p = headPos[side];
+    let node = el.querySelector('.ha[data-side="' + side + '"]');
+    if (!p) { if (node) node.remove(); continue; }
+    const sc = headScale();
+    if (!node) {
+      node = document.createElement('div');
+      node.className = 'ha';
+      node.dataset.side = String(side);
+      node.innerHTML = '<div class="pic"><img alt="" onerror="this.remove()"></div>';
+      el.appendChild(node);
+    }
+    node.style.left = Math.round(sc.ox + p.x * sc.sx) + 'px';
+    node.style.top = Math.round(sc.oy + p.y * sc.sy - 102 * sc.sy) + 'px';
+    const img = node.querySelector('img');
+    const src = window.__tfFaceSrcFor ? window.__tfFaceSrcFor(side) : '';
+    if (src && (!img.src || !img.src.endsWith(src))) img.src = src;
+  }
+  el.classList.add('on');
+}
+
+// ---- speech：打字机逐字气泡（旧 showSpeech 口径：side 1=P1 左 2=P2 右） ----
+let speechTimer = 0;
+export function showSpeech(side, text, stream) {
+  const el = document.getElementById('speech');
+  if (!el || !text) return;
+  clearTimeout(speechTimer);
+  const sideCls = side === 1 ? 'p1' : 'p2';
+  const bub = document.createElement('div');
+  bub.className = 'bubble ' + sideCls + ' on';
+  el.appendChild(bub);
+  if (stream) {
+    // 打字机：55ms/字（旧口径）
+    let i = 0;
+    const tick = () => {
+      i += 1;
+      bub.textContent = text.slice(0, i);
+      if (i < text.length) speechTimer = setTimeout(tick, 55);
+      else speechTimer = setTimeout(() => bub.classList.remove('on'), 4000);
+    };
+    tick();
+  } else {
+    bub.textContent = text;
+    speechTimer = setTimeout(() => bub.classList.remove('on'), 4000);
+  }
+  // 最多同时 2 条（旧版语义：新的顶掉最老的）
+  while (el.children.length > 2) el.firstElementChild.remove();
+}
+
+/** 装配 headav 信号（App 挂载后调一次） */
+export function installHeadAv() {
+  onTfSignal('head', onHeadPos);
+}

@@ -1,0 +1,131 @@
+// 运行状态监控 + 完整自愈链（旧 index.html l.7308-7419 原样平移）：
+// 失焦遮罩 / 按键回显 / 焦点自检 / fps 看门狗 / engineGone 三触发源统一自愈
+import { CODE2INI, tokenLabel } from './settingsLabels.js';
+import { useSettingsStore } from '../stores/settings.js';
+
+let coverOn = false;
+let engineGoneDone = false;
+let engineStartedFlag = false;
+
+export function setWatchdogEngineStarted(v) { engineStartedFlag = v; }
+
+function setCover(on, why) {
+  coverOn = on;
+  const el = document.getElementById('cover');
+  const d = document.getElementById('cover-d');
+  if (d && why) d.textContent = why;
+  if (el) el.classList.toggle('on', on);
+}
+
+/** 装配全部监控（App 挂载后调一次） */
+export function installWatchdog() {
+  const settings = useSettingsStore();
+
+  // ---- 失焦/切后台 遮罩（窗口遮挡会整体死锁——机制 3） ----
+  document.addEventListener('visibilitychange', () => {
+    setCover(document.hidden, document.hidden ? '页面已切到后台，浏览器把帧循环压到了 1 帧每秒' : '');
+  });
+  window.addEventListener('blur', () => {
+    if (!engineStartedFlag) return;
+    setCover(true, '窗口不在前台，浏览器正在降频，游戏会像卡死');
+  });
+  window.addEventListener('focus', () => setCover(false));
+  const coverEl = document.getElementById('cover');
+  if (coverEl) coverEl.addEventListener('click', () => { setCover(false); window.focus(); });
+
+  // ---- 按键回显 + 焦点自检 ----
+  const P1_ACTION_DESC = {
+    up: '↑ 上', down: '↓ 下', left: '← 左', right: '→ 右',
+    a: '轻拳 A', b: '中拳 B', c: '重拳 C',
+    x: 'X 键', y: 'Y 键', z: 'Z 键', start: '确认 Start', d: '辅助 D', w: '辅助 W',
+  };
+  const P1_TOKEN_MAP = {};
+  for (const [act, tok] of Object.entries(settings.keys.p1)) {
+    if (tok && tok !== 'Not used') P1_TOKEN_MAP[tok] = P1_ACTION_DESC[act] || act;
+  }
+  const echoEl = document.getElementById('keyecho');
+  const focusTip = document.getElementById('focusTip');
+  let echoTimer = 0;
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const token = CODE2INI[String(e.code || '')];
+    const label = tokenLabel(token) || '?';
+    const action = token ? P1_TOKEN_MAP[token] : null;
+    if (!echoEl) return;
+    echoEl.innerHTML =
+      '<b class="' + (action ? 'good' : 'bad') + '">' + label + '</b>' +
+      '<span>' + (action ? '✓ P1 · ' + action : '✗ 不是 P1 键，引擎不会响应') + '</span>';
+    echoEl.classList.add('on');
+    clearTimeout(echoTimer);
+    echoTimer = setTimeout(() => echoEl.classList.remove('on'), 2400);
+  }, true);
+
+  setInterval(() => {
+    if (!engineStartedFlag) { if (focusTip) focusTip.classList.remove('on'); return; }
+    if (focusTip) focusTip.classList.toggle('on', document.hasFocus() === false);
+  }, 1200);
+
+  const canvas = document.getElementById('ikemen-canvas');
+  document.addEventListener('mousedown', () => {
+    if (focusTip) focusTip.classList.remove('on');
+    try { canvas.focus(); } catch (e) { /* 画布未渲染 */ }
+  }, true);
+
+  // ---- WebGL 上下文丢失（手机后台切回常见）→ 自愈 ----
+  if (canvas) {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      engineGone('渲染上下文丢失');
+    }, false);
+  }
+  window.__tfEngineGone = engineGone; // 探针观测点（手动触发自愈链）
+
+  // ---- fps / 冻结看门狗（旧 l.7367-7400 口径原样） ----
+  const fpsWin = [];
+  let lastFrames = 0, lastT = Date.now(), warnTimer = 0, lowCount = 0;
+  let stallLast = -1, stallTicks = 0;
+  setInterval(() => {
+    if (!engineStartedFlag) return;
+    const warnEl = document.getElementById('warn');
+    const now = Date.now();
+    const f = window.__ikemenEngineFrames;
+    if (typeof f !== 'number') return;
+    const dt = (now - lastT) / 1000;
+    fpsWin.push((f - lastFrames) / dt);
+    if (fpsWin.length > 6) fpsWin.shift();
+    lastFrames = f; lastT = now;
+    const avg = fpsWin.reduce((a, b) => a + b, 0) / fpsWin.length;
+    if (fpsWin.length >= 6 && avg < 25 && !coverOn && document.visibilityState === 'visible') lowCount++;
+    else lowCount = 0;
+    // 冻结检测：boot 期 0 帧不算（大包解码本来就要十几秒），出过 30 帧再起测
+    if (f > 30) {
+      if (f === stallLast && document.visibilityState === 'visible' && !coverOn) {
+        if (++stallTicks >= 8) engineGone('引擎已冻结');
+      } else stallTicks = 0;
+      stallLast = f;
+    }
+    if (lowCount >= 3 && !window.__tfMatchSettled) {
+      if (warnEl) {
+        warnEl.textContent = '帧率偏低（约 ' + avg.toFixed(0) + ' 帧 / 秒），把浏览器窗口保持在前台、或换个轻一点的角色';
+        warnEl.classList.add('on');
+        clearTimeout(warnTimer);
+        warnTimer = setTimeout(() => { warnEl.classList.remove('on'); lowCount = 0; }, 8000);
+      }
+    }
+  }, 1000);
+}
+
+/** 引擎死亡统一自愈（旧 l.7374 口径）：等 2.2s 看 matchSettled，不抢正常结算 */
+export function engineGone(reason) {
+  if (engineGoneDone || !engineStartedFlag) return;
+  engineGoneDone = true;
+  setTimeout(() => {
+    if (window.__tfMatchSettled) { engineGoneDone = false; return; }
+    const warnEl = document.getElementById('warn');
+    if (warnEl) {
+      warnEl.textContent = reason + '，正在自动重启对局…';
+      warnEl.classList.add('on');
+    }
+    setTimeout(() => location.reload(), 1200);
+  }, 2200);
+}
