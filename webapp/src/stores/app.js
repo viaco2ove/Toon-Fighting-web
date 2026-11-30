@@ -16,6 +16,8 @@ export const useAppStore = defineStore('app', {
   state: () => ({
     /** 'boot' | 'home' | 'select' | 'story' | 'settings' | 'battle' */
     screen: 'boot',
+    /** 故事面板视图：'list'（会话列表）| 'rostering'（角色实体绑定）——链路 B 入口区分用 */
+    storyView: 'list',
     /** 加载屏文案 */
     bootText: '初始化',
   }),
@@ -79,6 +81,42 @@ export const useAppStore = defineStore('app', {
       import('./select.js').then(({ useSelectStore }) => useSelectStore().reset(mode));
       this.screen = 'select';
       import('../composables/useSelectLogic.js').then(({ buildPool }) => buildPool());
+      // 生存模式预载 survival.json（旧 l.4183：Boss/旁白/敌人池，缺了 survEnemies 走随机兜底）
+      if (mode === 'survival') {
+        import('../composables/survival.js').then(({ preloadSurvival }) => preloadSurvival());
+      }
+    },
+    /** 故事面板（openStory 命令式链已废弃）：view=list 会话列表 | rostering 角色绑定 */
+    async openStory(view = 'list') {
+      this.storyView = view;
+      this.screen = 'story';
+      const conn = useConnStore();
+      // 会话列表拉取（旧 openStory 数据层）；conn.sessions 默认 null 要判空
+      if (!conn.sessions || !conn.sessions.length) {
+        const { probeConn, fetchSessions } = await import('../composables/useConn.js');
+        if (!conn.on) await probeConn();
+        if (conn.on) {
+          conn.statusText = '拉取会话列表…'; conn.statusCls = 'hint';
+          const r = await fetchSessions();
+          conn.statusText = r.ok
+            ? '联动服务已连接 · ' + r.sessions.length + ' 个会话' + (r.cached ? '（缓存）' : '')
+            : '会话列表拉取失败：' + r.error;
+          conn.statusCls = r.ok ? 'hint ok' : 'hint err';
+        } else {
+          conn.statusText = '联动服务未连接，无法拉取会话。'; conn.statusCls = 'hint err';
+        }
+      }
+      // 绑定入口：已有会话则直接进绑定视图；没有则留列表让用户选
+      if (view === 'rostering' && conn.sessionId && conn.sessions && conn.sessions.some((s) => s.sessionId === conn.sessionId)) {
+        const { pickSession } = await import('../composables/useStory.js');
+        await pickSession(conn.sessionId, { roster: true, keepOpen: true });
+      }
+    },
+    /** 会话卡点击 → 读会话 → 进绑定视图（旧 pickSession 口径，视图切换走 store） */
+    async pickSessionById(sid) {
+      const { pickSession } = await import('../composables/useStory.js');
+      await pickSession(sid, { roster: false, keepOpen: true });
+      this.storyView = 'rostering';
     },
     /** 当前难度（选人屏下拉） */
     selDifficulty() {

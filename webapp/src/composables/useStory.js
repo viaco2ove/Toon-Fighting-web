@@ -2,7 +2,7 @@
 // roster 组装（默认绑定/实体去重/主角占位）+ pickSession 串行队列 + 绑定编辑器 + 保存/恢复
 import { useConnStore } from '../stores/conn.js';
 import { usePackStore } from '../stores/pack.js';
-import { connApi, probeConn, fetchSessions } from './useConn.js';
+import { connApi } from './useConn.js';
 import { packCharPool } from './useSelectLogic.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -416,124 +416,6 @@ export function renderHomeStory() {
     bind.textContent = '绑定故事后可给角色分配 MUGEN 实体';
     bind.classList.add('free');
   }
-}
-
-/** 打开故事面板（旧 openStory：probeConn → 拉会话 → 恢复上次/预选会话） */
-export async function openStory(opts) {
-  const conn = useConnStore();
-  const storyEl = document.getElementById('story');
-  const statusEl = { set textContent(v){ const c = useConnStore(); c.statusText = v; }, set className(v){ const c = useConnStore(); c.statusCls = v; } };
-  if (storyEl) { storyEl.classList.add('on'); storyEl.classList.remove('rostering'); }
-  if (!conn.on) {
-    const ok = await probeConn();
-    if (!ok) {
-      if (statusEl) statusEl.textContent = '联动服务未连接，无法拉取会话。';
-      return;
-    }
-  }
-  if (statusEl) statusEl.textContent = '拉取会话列表…';
-  const r = await fetchSessions();
-  if (!r.ok) {
-    if (statusEl) { statusEl.textContent = '会话列表拉取失败：' + r.error; statusEl.className = 'hint err'; }
-    return;
-  }
-  if (statusEl) {
-    statusEl.textContent = '联动服务已连接 · ' + r.sessions.length + ' 个会话' + (r.cached ? '（缓存）' : '');
-    statusEl.className = 'hint ok';
-  }
-  renderSessions(r.sessions);
-  // 会话优先级：URL ?session= > 绑定入口的当前会话 > 上次选中
-  const q = new URLSearchParams(location.search);
-  const preset = q.get('session') || ((opts && opts.roster) ? conn.sessionId : null);
-  const wantRoster = !!(opts && opts.roster) && !!conn.sessionId;
-  if (preset && r.sessions.some((s) => s.sessionId === preset)) {
-    await pickSession(preset, { roster: wantRoster, keepOpen: true });
-    if (!wantRoster && storyEl) storyEl.classList.remove('rostering');
-    return;
-  }
-  const last = conn.loadLastSession();
-  if (last && last.sessionId && r.sessions.some((s) => s.sessionId === last.sessionId)) {
-    await pickSession(last.sessionId, { roster: false, keepOpen: true });
-    if (storyEl) storyEl.classList.remove('rostering');
-  }
-}
-
-/** 会话卡列表渲染（旧 renderSessions） */
-export function renderSessions(list) {
-  const conn = useConnStore();
-  const root = document.getElementById('sesslist');
-  if (!root) return;
-  root.innerHTML = '';
-  const fmtTime = (ts) => {
-    if (!ts) return '';
-    try { return new Date(Number(ts)).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-    catch { return ''; }
-  };
-  for (const s of list) {
-    const b = document.createElement('button');
-    const cur = conn.sessionId === s.sessionId;
-    b.className = 'sess' + (cur ? ' on' : '');
-    const title = s.title || s.worldName || s.sessionId;
-    const desc = s.worldIntro || s.chapterTitle || (s.latestMessage ? String(s.latestMessage.content || '').slice(0, 40) : '');
-    const nRole = Array.isArray(s.roles) ? s.roles.length : (s.roleCount || '');
-    b.innerHTML = '<div class="ic">📖</div>' +
-      '<div style="min-width:0"><div class="t">' + esc(title) +
-      (cur ? ' <span class="cur">● 当前</span>' : '') + '</div>' +
-      '<div class="d">' + esc(desc) + '</div></div>' +
-      '<div class="meta">' + (nRole ? '角色 ' + esc(String(nRole)) + '<br>' : '') + esc(fmtTime(s.updateTime)) + '</div>';
-    b.addEventListener('click', () => pickSession(s.sessionId, { roster: false }));
-    root.appendChild(b);
-  }
-}
-
-/** 装配故事面板事件（App 挂载后调一次） */
-export function installStory() {
-  const conn = useConnStore();
-  const homeStory = document.getElementById('home-story');
-  const homeStoryLink = document.getElementById('home-story-link');
-  const homeBind = document.getElementById('home-bind');
-  if (homeStory) homeStory.addEventListener('click', () => openStory());
-  if (homeStoryLink) homeStoryLink.addEventListener('click', () => openStory());
-  if (homeBind) homeBind.addEventListener('click', () => openStory({ roster: true }));
-  const srBack = document.getElementById('sr-back');
-  const storyEl = document.getElementById('story');
-  if (srBack) srBack.addEventListener('click', () => {
-    if (storyEl) { storyEl.classList.remove('on'); storyEl.classList.remove('rostering'); }
-    renderHomeStory();
-  });
-  const srSave = document.getElementById('sr-save');
-  if (srSave) srSave.addEventListener('click', () => saveRoster());
-  const srRestore = document.getElementById('sr-restore');
-  if (srRestore) srRestore.addEventListener('click', () => {
-    const c2 = useConnStore();
-    if (!c2.roster || !c2.sessionId) return;
-    const n = c2.roster.storyChars.length;
-    const ok = window.confirm('从资产集重新读取角色资产绑定？\n当前 ' + n + ' 个角色的实体绑定会被重置为资产集默认（含随机），\n战绩保留。确认前不会写服务器，重读后需点【保存】生效。');
-    if (!ok) return;
-    const charsForRestore = c2.roster.storyChars.map((c) => ({
-      name: c.name, roleType: c.roleType, avatarPath: c.avatarPath || '', description: c.description || '',
-    }));
-    const oldWin = new Map(c2.roster.storyChars.map((c) => [c.name, { win: c.win, lose: c.lose }]));
-    const nextR = composeRoster(charsForRestore, null);
-    for (const c of nextR.storyChars) {
-      const w = oldWin.get(c.name);
-      if (w) { c.win = Number(w.win || 0); c.lose = Number(w.lose || 0); }
-    }
-    c2.roster = nextR;
-    renderRosterEditor();
-    const statusEl = { set textContent(v){ const c = useConnStore(); c.statusText = v; }, set className(v){ const c = useConnStore(); c.statusCls = v; } };
-    if (statusEl) {
-      statusEl.textContent = '已从资产集重新读取绑定（未保存）——确认无误后点【保 存】生效。';
-      statusEl.className = 'hint warn';
-    }
-  });
-  if (storyEl) storyEl.addEventListener('click', (e) => {
-    if (e.target === storyEl) { storyEl.classList.remove('on'); }
-  });
-  const storyClose = document.getElementById('story-close');
-  if (storyClose) storyClose.addEventListener('click', () => {
-    if (storyEl) storyEl.classList.remove('on');
-  });
 }
 
 /** story-status 代理（读写走 conn.statusText —— Vue 常驻渲染下命令式 DOM 写会被回滚） */

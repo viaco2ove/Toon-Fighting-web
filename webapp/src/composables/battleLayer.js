@@ -104,7 +104,7 @@ export function onTfOver(payload) {
   window.__tfOverLast = { w, r, at: Date.now() };
 }
 
-/** 结算信号（TF_RESULT / tf-result.ini 轮询）：生存续关链 / 三选项面板 */
+/** 结算信号（TF_RESULT / tf-result.ini 轮询）：生存胜负都弹结算面板 */
 export async function onMatchResult(winner) {
   if (matchSettled) return;
   matchSettled = true;
@@ -115,38 +115,32 @@ export async function onMatchResult(winner) {
   if (MODE === 'survival') {
     const stage = Number(q.get('stage') || 1);
     // 生存进度保存（旧 l.6646-6659 口径）：best 只升不降；败=保留原关可继续
-    const { saveSurvProgress } = await import('./survivalProgress.js');
+    const { saveSurvProgress, survAiAt, survStoryKey } = await import('./survivalProgress.js');
     saveSurvProgress(winner === 1 ? stage + 1 : stage, winner === 1);
-    if (winner === 1) {
-      // 生存续关链：reload 下一关（ai 已乘系数；编队整队带回）
-      const { survAiAt } = await import('./survivalProgress.js');
-      const p = new URLSearchParams();
-      p.set('mode', 'survival'); p.set('stage', String(stage + 1));
-      p.set('ai', String(survAiAt(stage + 1))); // 已乘系数（URL ai 原样恢复会丢难度档）
-      for (const [i, k] of ['p1', 'p1a', 'p1b'].entries()) {
-        const v = q.get(k);
-        if (v) p.set(k, v);
-      }
-      if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
-      setTimeout(() => { location.href = location.pathname + '?' + p.toString() + '&auto=1'; }, 3000);
-      return;
-    }
-    // 败北 → 三选项面板（用户 2026-11-30 指令：继续挑战 / 重新选人 / 放弃）
     const { useSurvEndStore } = await import('../stores/survEnd.js');
     const surv = await import('../stores/surv.js').then((m) => m.useSurvStore());
-    const rec = surv.read((await import('./survivalProgress.js')).survStoryKey());
+    const rec = surv.read(survStoryKey());
     const best = (rec && rec.best) || stage;
+    // 旁白（survNarr 是 Boss/关卡白优先，无配置给默认文案）
+    let narr = '';
+    try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
     const end = useSurvEndStore();
-    end.open(
-      '生存中止于第 ' + stage + ' 关 · 历史最佳 ' + best + ' 关',
-      {
-        stage,
-        ai: Number(q.get('ai') || 3),
-        p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
-        conn: q.get('conn') === '1',
-        session: q.get('session') || '',
-      },
-    );
+    const retry = {
+      stage,
+      ai: Number(q.get('ai') || 3),
+      p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
+      conn: q.get('conn') === '1',
+      session: q.get('session') || '',
+    };
+    if (winner === 1) {
+      end.open('win',
+        (narr || '生存第 ' + stage + ' 关通过！') + ' · 历史最佳 ' + best + ' 关',
+        Object.assign({}, retry, { ai: survAiAt(stage + 1) }));
+    } else {
+      end.open('lose',
+        (narr || '生存中止于第 ' + stage + ' 关') + ' · 历史最佳 ' + best + ' 关',
+        retry);
+    }
     window.__tfSurvEndShown = Date.now(); // 探针观测点
     return;
   }

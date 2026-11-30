@@ -3,6 +3,7 @@
 import { useSelectStore, PAGE_SIZE } from '../stores/select.js';
 import { usePackStore } from '../stores/pack.js';
 import { useConnStore } from '../stores/conn.js';
+import { survEnemies } from './survival.js';
 
 /** MUGEN 实体中文名表（旧版 MUGEN 常量；骨架期先放兜底 5 角色） */
 export const MUGEN = {
@@ -73,6 +74,9 @@ export function resolveSlots() {
       out[side].push(e ? e.id : randomCharId());
     }
   }
+  // 生存模式 P2 = survival.json 敌方编队（1~3 人，依次上场）——旧 l.4708。
+  // 漏了这行 argv 里就没有 -p2，引擎秒退（选人屏路径 fightReady=false 的实锤根因）
+  if (sel.mode === 'survival') out.p2 = survEnemies(out.p1).map((e) => e.id);
   if (!out.p1.length) out.p1 = ['Lin'];
   if (!out.p2.length && sel.mode !== 'survival') out.p2 = ['Hinako'];
   return out;

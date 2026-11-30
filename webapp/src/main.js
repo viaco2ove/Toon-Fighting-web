@@ -11,7 +11,6 @@ import { installHeadAv } from './composables/battleExtras.js';
 import { installPackPick, loadBaseChars } from './composables/usePackPick.js';
 import { installWatchdog } from './composables/useWatchdog.js';
 import { installBmenu } from './composables/useBmenu.js';
-import { installStory } from './composables/useStory.js';
 import { installSpeechHooks } from './composables/useSpeech.js';
 
 // 装配顺序（与旧版一致）：fetch shim → TF_* console 拦截 → 战斗层信号 → Vue 挂载
@@ -29,5 +28,7 @@ installPad();
 installPackPick();
 installWatchdog();
 installBmenu();
-installStory();
+// installStory 已摘除（2026-11-30）：home-story/home-bind/sr-save/sr-restore
+// 的监听全部改走 Vue 事件（HomeScreen @open-story/@open-bind + StoryScreen 内部），
+// 命令式 addEventListener 与 Vue @click 双重绑定会触发两次 openStory。
 installSpeechHooks();

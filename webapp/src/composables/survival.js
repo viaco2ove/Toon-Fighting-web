@@ -28,6 +28,13 @@ export async function preloadSurvival() {
 const pickN = (arr) => Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
 const pickAny = (v) => Array.isArray(v) ? pickN(v) : (v || null);
 
+/** 生存旁白（旧 l.3844 survNarr）：Boss 登场白优先 → stages 关卡白 → 默认池 */
+export function survNarr(kind) {
+  const c = survCfg();
+  if (!c) return null;
+  return pickAny(c.boss && c.boss[kind]) || pickAny(c.st && c.st[kind]) || pickN(c.dn[kind]) || null;
+}
+
 /** 当前关合并配置：Boss（mini/mid/final）> stages["N"] > 默认旁白池（旧 l.3826） */
 export function survCfg() {
   const surv = useSurvStore();
