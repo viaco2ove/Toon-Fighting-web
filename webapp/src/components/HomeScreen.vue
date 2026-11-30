@@ -9,13 +9,25 @@ const emit = defineEmits(['open-story', 'open-pack-pick', 'open-bind', 'mode', '
 const pack = usePackStore();
 const conn = useConnStore();
 
-const storyName = computed(() => conn.storyName || '未绑定（点击选择会话）');
-const packName = computed(() => (pack.cur && pack.cur.name) || '未选择资产集');
+const storyName = computed(() => {
+  if (conn.sessionId && conn.storyName) {
+    return conn.storyName + (conn.roster ? '（' + conn.roster.storyChars.length + ' 个角色已绑定）' : '');
+  }
+  return conn.on ? '未绑定（点击选择会话）' : '联动离线 · 可离线游玩全部模式';
+});
+const packName = computed(() => {
+  if (pack.cur) return pack.cur.name || pack.cur.dir;
+  return pack.list.length ? '未选择资产集' : '加载中…';
+});
 const packMeta = computed(() => {
   if (!pack.cur) return '';
   const n = (pack.packChars && pack.packChars.length) || 0;
   return n ? n + ' 个角色' : '';
 });
+/** 联动状态点/文案（probeConn 写 store，这里响应式渲染——命令式写会被 Vue 回滚） */
+const connText = computed(() => conn.on
+  ? ('故事联动已连接' + (conn.user ? ' · ' + conn.user.name : ''))
+  : '联动离线 · 可离线游玩');
 </script>
 
 <template>
@@ -23,7 +35,7 @@ const packMeta = computed(() => {
     <div class="stage">
       <div class="brand">
         <h1>TOON·<i>FIGHTING</i></h1>
-        <div class="conn"><span class="dot" id="home-conn-dot"></span><span id="home-conn-text">联动检测中…</span></div>
+        <div class="conn"><span class="dot" id="home-conn-dot" :class="conn.on ? 'on' : 'off'"></span><span id="home-conn-text">{{ connText }}</span></div>
       </div>
       <div class="card">
         <div class="row-t"><b>当前故事</b><span class="lnk" id="home-story-link" @click="$emit('open-story')">从会话列表切换 ›</span></div>

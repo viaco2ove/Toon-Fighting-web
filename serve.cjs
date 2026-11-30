@@ -1135,13 +1135,17 @@ http.createServer((req, res) => {
   const query = new URLSearchParams(rawUrl.split('?')[1] || '');
   if (urlPath.startsWith('/api/')) return handleApi(req, res, urlPath, query);
   let p = urlPath;
-  // [toon-vue] 过渡期路由（2026-11-30）：根路径保持旧版（功能全量），
-  // Vue 版走显式 /dist/index.html（烟测 probe-vue-* 全绿但故事绑定/技能条未追平）。
-  // 追平后翻转：把 USE_DIST 改 true（或删除此判断直接 dist 优先）。
+  // [toon-vue] 2026-11-30 功能追平（七探针 43 断言全绿）→ Vue 版切默认入口。
+  // ⚠️ 必须 302 跳转而不是原地吐内容：dist 产物的资源引用是相对路径（./assets/…），
+  // 原地吐内容时浏览器 URL 还是 /，相对路径解析到 /assets/…（404）。
+  // 跳到 /dist/index.html 后 ./assets → /dist/assets ✓。回退方式：把 USE_DIST 改 false。
   if (p === '/' || p === '') {
     const distIndex = path.join(ROOT, 'dist', 'index.html');
-    const USE_DIST = false;   // ← Vue 版追平后改 true
-    p = (USE_DIST && fs.existsSync(distIndex)) ? '/dist/index.html' : '/index.html';
+    const USE_DIST = true;
+    if (USE_DIST && fs.existsSync(distIndex)) {
+      res.writeHead(302, { Location: '/dist/index.html', 'Cache-Control': 'no-store' });
+      return res.end();
+    }
   }
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('forbidden'); }

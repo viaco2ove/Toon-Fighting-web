@@ -1,0 +1,196 @@
+// 发言 agent（旧 index.html l.6285-6430 平移）：
+// 开场/胜负/随机发言走后端 speech agent；TTS 双档（后端音色 / 浏览器朗读）
+import { useConnStore } from '../stores/conn.js';
+import { useSettingsStore } from '../stores/settings.js';
+import { useBattleStore } from '../stores/battle.js';
+import { shared } from '../state/shared.js';
+
+const TF_VOICE = { p1: null, p2: null };
+
+/** 打字机气泡（旧 showSpeech 口径：line + <b>名</b><span>文</span>，55ms/字，最多 2 条） */
+export function showSpeech(side, text, stream) {
+  const speechEl = document.getElementById('speech');
+  if (!speechEl || !text) return;
+  const line = document.createElement('div');
+  line.className = 'line ' + side;
+  const conn = useConnStore();
+  const c = conn.roster && conn.roster.storyChars.find((x) => x.side === side);
+  const b = document.createElement('b');
+  b.textContent = c ? c.name : (side === 'p1' ? 'P1' : 'P2');
+  const span = document.createElement('span');
+  line.appendChild(b); line.appendChild(span);
+  speechEl.classList.add('on');
+  speechEl.appendChild(line);
+  while (speechEl.children.length > 2) {
+    const old = speechEl.firstChild;
+    if (old && old._tw) clearInterval(old._tw);
+    speechEl.removeChild(old);
+  }
+  const done = () => setTimeout(() => {
+    line.remove();
+    if (!speechEl.children.length) speechEl.classList.remove('on');
+  }, 6000);
+  if (stream) {
+    let i = 0;
+    const t = setInterval(() => {
+      i += 1; span.textContent = String(text).slice(0, i);
+      if (i >= String(text).length) { clearInterval(t); done(); }
+    }, 55);
+    line._tw = t;
+  } else {
+    span.textContent = text;
+    done();
+  }
+}
+
+/** 世界观上下文（发言 agent 的「# 世界观」一节） */
+function worldText() {
+  const conn = useConnStore();
+  const parts = [];
+  if (conn.storyName) parts.push('故事：《' + conn.storyName + '》');
+  if (conn.storyIntro) parts.push(String(conn.storyIntro).slice(0, 600));
+  const cs = (conn.roster && conn.roster.storyChars) || [];
+  if (cs.length) {
+    parts.push('登场角色：' + cs.slice(0, 8)
+      .map((x) => x.name + (x.profession ? '（' + x.profession + '）' : '')).join('、'));
+  }
+  return parts.join('\n');
+}
+
+/** 发言请求（fire-and-forget，15s 超时跳过——对局红线口径） */
+export async function agentSay(side, kind) {
+  try {
+    const conn = useConnStore();
+    const st = useSettingsStore();
+    if (!conn.on || st.battle.speech === 'off' || !conn.roster) return;
+    const c = conn.roster.storyChars.find((x) => x.side === side);
+    if (!c) return;
+    const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
+    const r = await fetch('/api/conn/agent/speech', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        side, kind,
+        storyName: conn.storyName,
+        worldText: worldText(),
+        role: {
+          name: c.name,
+          profession: c.profession || roleMeta.profession || '',
+          description: c.description || roleMeta.description || '',
+          roleType: c.roleType || roleMeta.roleType || 'npc',
+          skills: roleMeta.skills || [],
+        },
+      }),
+    }).then((x) => x.json());
+    if (r && r.ok && r.text) {
+      showSpeech(side, String(r.text).slice(0, 120), kind !== 'random');
+      if (st.battle.speech === 'backend') {
+        speakBackend(side, c, String(r.text).slice(0, 120));
+      } else if (st.battle.speech === 'voice' && window.speechSynthesis) {
+        try {
+          const u = new SpeechSynthesisUtterance(String(r.text).slice(0, 120));
+          u.lang = 'zh-CN'; u.rate = 1.1;
+          speechSynthesis.speak(u);
+        } catch { /* 语音失败不影响 */ }
+      }
+    }
+  } catch { /* 任何异常直接跳过 */ }
+}
+
+/** 后端 TTS（该角色世界档案音色；失败静默，__tfVoiceLog 供探针） */
+async function speakBackend(side, c, text) {
+  try {
+    const conn = useConnStore();
+    const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
+    const v = roleMeta.voice || {};
+    if (!v || (!v.mode && !v.referenceAudioPath)) return;
+    const r = await fetch('/api/conn/agent/tts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({
+        text, speed: 1.1,
+        voice: {
+          mode: v.mode || 'clone',
+          presetId: v.presetId || '',
+          referenceAudioPath: v.referenceAudioPath || '',
+          referenceText: v.referenceText || '',
+          promptText: v.promptText || '',
+          mixVoices: v.mixVoices || [],
+        },
+      }),
+    });
+    if (!r.ok) { (window.__tfVoiceLog = window.__tfVoiceLog || []).push({ side, ev: 'http' + r.status, t: Date.now() }); return; }
+    const ct = r.headers.get('content-type') || '';
+    if (!/^audio\//.test(ct)) {
+      const j = await r.json().catch(() => null);
+      (window.__tfVoiceLog = window.__tfVoiceLog || []).push({ side, ev: 'err', error: j && j.error, t: Date.now() });
+      return;
+    }
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    try { if (TF_VOICE[side]) { TF_VOICE[side].pause(); TF_VOICE[side].src = ''; } } catch { /* ignore */ }
+    const a = new Audio(url);
+    a.volume = 1;
+    TF_VOICE[side] = a;
+    a.play().then(() => { (window.__tfVoiceLog = window.__tfVoiceLog || []).push({ side, ev: 'play', bytes: blob.size, ct, t: Date.now() }); })
+      .catch((e) => { (window.__tfVoiceLog = window.__tfVoiceLog || []).push({ side, ev: 'playfail', error: e && e.message, t: Date.now() }); });
+    a.onended = () => { URL.revokeObjectURL(url); };
+  } catch (e) {
+    (window.__tfVoiceLog = window.__tfVoiceLog || []).push({ side, ev: 'exc', error: e && e.message, t: Date.now() });
+  }
+}
+
+/** 开场链：倒数 + intro 双方并发 + 随机发言轮询（旧 battleIntro 口径） */
+export function battleIntro() {
+  const st = useSettingsStore();
+  const auto = new URLSearchParams(location.search).get('auto') === '1';
+  if (st.battle.countdown === 'on') runCountdown();
+  if (auto) return;   // 自动化验证不打断：跳过语音/旁白
+  agentSay('p1', 'intro');
+  agentSay('p2', 'intro');
+  if (shared.MODE === 'survival') {
+    // 生存开场白：survival.js 的 survNarr（Boss 登场白优先）
+    import('./survival.js').then(({ survNarr }) => {
+      const sintro = survNarr('intro');
+      if (sintro) setTimeout(() => showSpeech('p2', sintro), 600);
+    });
+  }
+  clearInterval(battleIntro._t);
+  battleIntro._t = setInterval(() => {
+    if (window.__tfMatchSettled || Math.random() > 0.22) return;
+    agentSay(Math.random() < 0.5 ? 'p1' : 'p2', 'random');
+  }, 22000);
+}
+
+/** 开场 3-2-1（CSS 动画驱动——主线程被 wasm 卡住也按墙钟走完） */
+export function runCountdown(phase) {
+  const cdEl = document.getElementById('countdown');
+  const numEl = document.getElementById('cd-num');
+  if (!cdEl || !numEl) return;
+  if (phase === 'load') {
+    numEl.innerHTML = '<i class="ld">载入中…</i>';
+    cdEl.classList.add('on');
+    (window.__cdSteps = window.__cdSteps || []).push({ t: 'load', at: 0 });
+    battleIntro._cd = () => { cdEl.classList.remove('on'); };
+    return;
+  }
+  numEl.innerHTML = '<i class="s3">3</i><i class="s2">2</i><i class="s1">1</i><i class="go">开打！</i>';
+  cdEl.classList.add('on');
+  const done = () => {
+    cdEl.classList.remove('on');
+    const el = document.getElementById('cd-num');
+    if (el) el.innerHTML = '<i class="s3">3</i>';
+  };
+  let timer = setTimeout(done, 4200);
+  const goEl = numEl.querySelector('i.go');
+  if (goEl) {
+    goEl.addEventListener('animationend', () => { clearTimeout(timer); done(); }, { once: true });
+  }
+}
+
+/** battleStore.curP1 挂到 window（speech 的 faceInfo 依赖），供 __tfFaceSrcFor 用 */
+export function installSpeechHooks() {
+  // battleIntro 由 battleLayer 的 TF_FIGHT → 揭幕路径调（revealBattle）
+  window.__tfAgentSay = agentSay;
+  window.__tfShowSpeech = showSpeech;
+}

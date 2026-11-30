@@ -140,11 +140,20 @@ export function installBattleLayer() {
     if (Number.isFinite(v)) onMatchResult(v);
   });
   onTfSignal('fight', () => {
-    // TF_FIGHT → 揭幕（撤 ready 遮罩）
-    const readyEl = document.getElementById('ready');
-    if (readyEl) readyEl.classList.remove('on');
-    const canvas = document.getElementById('ikemen-canvas');
-    if (canvas) canvas.classList.add('on');
-    window.__tfFightReady = true;
+    // TF_FIGHT → 揭幕（旧 revealBattle 口径：撤 ready 遮罩 → battleIntro）
+    revealBattle();
   });
+}
+
+/** 揭幕唯一入口（旧 revealBattle l.6433）：结算后不再揭幕；battleIntro 只走一次 */
+export function revealBattle() {
+  if (revealBattle._done) return;
+  if (window.__tfMatchSettled) return;
+  revealBattle._done = true;
+  const readyEl = document.getElementById('ready');
+  if (readyEl) readyEl.classList.remove('on');
+  const canvas = document.getElementById('ikemen-canvas');
+  if (canvas) canvas.classList.add('on');
+  window.__tfFightReady = true;
+  import('./useSpeech.js').then(({ battleIntro }) => battleIntro());
 }

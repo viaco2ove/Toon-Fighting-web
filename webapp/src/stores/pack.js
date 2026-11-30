@@ -12,6 +12,10 @@ export const usePackStore = defineStore('pack', {
     cur: null,
     /** 当前包 mapping.json（charPool/stories 等） */
     mapping: null,
+    /** 资产集 roster.json（角色条目：defCharacterAssets/roleType/profession） */
+    roster: null,
+    /** 会话绑定 {storyName, sessionId, worldId, packId, manual} */
+    bound: null,
     /** 当前包入口 def 表 {charId: defPath}（/api/packs/:dir/files 的 defs） */
     packDefs: {},
     /** 当前包自带的可跑角色（/api/packs/:dir/files 的 pool） */

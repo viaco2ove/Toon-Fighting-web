@@ -16,12 +16,8 @@ export async function probeConn() {
   conn.on = !!(r && r.ok && r.connected);
   conn.user = r && r.user ? r.user : null;
   conn.backendVersion = r && r.backendVersion ? r.backendVersion : '';
-  const dot = document.getElementById('home-conn-dot');
-  const txt = document.getElementById('home-conn-text');
-  if (dot) dot.className = 'dot ' + (conn.on ? 'on' : 'off');
-  if (txt) txt.textContent = conn.on
-    ? ('故事联动已连接' + (conn.user ? ' · ' + conn.user.name : ''))
-    : '联动离线 · 可离线游玩';
+  // 主界面联动状态（绿点/文案）由 HomeScreen 响应式渲染 conn.on/user ——
+  // 命令式写 DOM 会被 Vue 重渲染回滚（2026-11-30 联调实锤），这里只写 store。
   return conn.on;
 }
 
