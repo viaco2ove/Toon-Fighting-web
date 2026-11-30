@@ -23,8 +23,8 @@ onMounted(() => bootChain());
   <div>
     <!-- 引擎画布底层（旧 #stage） -->
     <div id="stage"><canvas id="ikemen-canvas" width="640" height="480" tabindex="0"></canvas></div>
-    <HomeScreen @open-story="app.screen = 'story'" @open-settings="app.screen = 'settings'"
-      @mode="app.enterMode" />
+    <HomeScreen @open-story="app.openStory('list')" @open-bind="app.openStory('rostering')"
+      @open-settings="app.screen = 'settings'" @mode="app.enterMode" />
     <SelectScreen />
     <SurvPickModal />
     <PackPickModal :on="false" />
