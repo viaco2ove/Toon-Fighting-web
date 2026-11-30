@@ -1,10 +1,38 @@
 // 战斗层增强组合式函数：headav（TF_HEAD 悬浮头像）+ speech（打字机气泡）
 // 旧 index.html l.6740-6869（headav）与 l.6285-6400（speech showSpeech）平移
 import { onTfSignal } from './useCombatBridge.js';
+import { useConnStore } from '../stores/conn.js';
+import { useBattleStore } from '../stores/battle.js';
+import { usePackStore } from '../stores/pack.js';
+import { useSettingsStore } from '../stores/settings.js';
 
 // ---- headav：坐标包（游戏像素）→ CSS 像素换算（contain-fit） ----
 const headPos = { 1: null, 2: null };
 const headCam = { zoom: 1, gw: 320, gh: 240 };
+
+/** 头像 URL 链（旧 l.6516 faceInfo 口径）：
+ *  toonflow 故事角色 → /api/role-avatar（webp 动图）→ MUGEN /api/portrait（静态 png）
+ *  OSS 相对路径必须包代理（直接 <img src> 打本站 404，2026-12-01 实锤） */
+export function faceSrcFor(side) {
+  const conn = useConnStore();
+  const battle = useBattleStore();
+  const pack = usePackStore();
+  const key = side === 1 ? 'p1' : 'p2';
+  const c = conn.roster && conn.roster.storyChars ? conn.roster.storyChars.find((x) => x.side === key) : null;
+  const charId = side === 1 ? (battle.curP1 || '') : (battle.curP2 || '');
+  const roleMeta = c ? ((conn.storyRoles || []).find((r) => r.name === c.name) || c) : null;
+  let src = null;
+  if (roleMeta && roleMeta.avatarPath) {
+    const ava = roleMeta.avatarPath;
+    if (/^data:image/i.test(ava)) src = ava;
+    else src = '/api/role-avatar/' + ava.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/') + '?v=3';
+  }
+  if (!src && charId) {
+    const q = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
+    src = '/api/portrait/' + encodeURIComponent(charId) + q;
+  }
+  return src || '';
+}
 
 export function headScale() {
   const cv = document.getElementById('ikemen-canvas');
@@ -37,8 +65,8 @@ export function onHeadPos(payload) {
 export function layoutHeadAvatars() {
   const el = document.getElementById('headav');
   if (!el) return;
-  const st = window.__tfSettingsBattle || {};
-  if (st.headAvatar === false) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  const st = useSettingsStore();
+  if (st.battle.headAvatar === false) { el.classList.remove('on'); el.innerHTML = ''; return; }
   for (const side of [1, 2]) {
     const p = headPos[side];
     let node = el.querySelector('.ha[data-side="' + side + '"]');
@@ -54,7 +82,7 @@ export function layoutHeadAvatars() {
     node.style.left = Math.round(sc.ox + p.x * sc.sx) + 'px';
     node.style.top = Math.round(sc.oy + p.y * sc.sy - 102 * sc.sy) + 'px';
     const img = node.querySelector('img');
-    const src = window.__tfFaceSrcFor ? window.__tfFaceSrcFor(side) : '';
+    const src = faceSrcFor(side);
     if (src && (!img.src || !img.src.endsWith(src))) img.src = src;
   }
   el.classList.add('on');

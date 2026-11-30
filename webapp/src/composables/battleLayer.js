@@ -2,6 +2,10 @@
 // DOM 操作走 getElementById（组件常驻渲染，id 全在），行为口径与旧版一致。
 import { onTfSignal } from './useCombatBridge.js';
 import { shared } from '../state/shared.js';
+import { useConnStore } from '../stores/conn.js';
+import { useBattleStore } from '../stores/battle.js';
+import { usePackStore } from '../stores/pack.js';
+import { MUGEN } from './useSelectLogic.js';
 
 let matchSettled = false;
 let settleCleanupDone = false;
@@ -21,17 +25,53 @@ export function showAIBadge(v) {
   window.__tfAIBadge = aiLabel(v); // 探针观测点
 }
 
-/** facebar（简化版：名字/实体/头像，头像走 /api/portrait） */
+/** facebar（旧 l.6516 faceInfo + l.6538 renderFacebar 平移）：
+ *  glyph = 故事角色首字 + toonflow 头像（/api/role-avatar，webp 动图）
+ *  muglyph = MUGEN 实体头像（/api/portrait，静态 png）
+ *  两层叠在一起，头像挂了就盖住首字，挂了露出首字 —— 永不破图。 */
+function faceInfo(side) {
+  const conn = useConnStore();
+  const battle = useBattleStore();
+  const pack = usePackStore();
+  const key = side === 'p1' ? 'p1' : 'p2';
+  const c = conn.roster && conn.roster.storyChars ? conn.roster.storyChars.find((x) => x.side === key) : null;
+  const charId = side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || '');
+  const m = MUGEN[charId] || { glyph: (charId || '?').slice(0, 1), cn: charId, tag: '' };
+  const roleMeta = c ? ((conn.storyRoles || []).find((r) => r.name === c.name) || c) : null;
+  let roleSrc = '';
+  if (roleMeta && roleMeta.avatarPath) {
+    const ava = roleMeta.avatarPath;
+    roleSrc = /^data:image/i.test(ava) ? ava
+      : '/api/role-avatar/' + ava.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/') + '?v=3';
+  }
+  const pq = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
+  const mugSrc = charId ? '/api/portrait/' + encodeURIComponent(charId) + pq : '';
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  return {
+    glyph: esc(c ? c.name.slice(0, 1) : m.glyph) +
+      (roleSrc ? '<img src="' + esc(roleSrc) + '" alt="" onerror="this.remove()">' : ''),
+    muglyph: esc(m.glyph) +
+      (mugSrc ? '<img src="' + esc(mugSrc) + '" alt="" onerror="this.remove()">' : ''),
+    name: c ? c.name : (m.cn || charId),
+    job: c && c.profession ? c.profession : (m.tag || ''),
+    ent: (side === 'p1' ? 'P1' : 'P2') + ' · ' + (charId || '?') + (m.cn ? '（' + m.cn + '）' : ''),
+    rec: c ? c.win + '胜 ' + c.lose + '负' : '',
+  };
+}
+
 export function renderFacebar(p1Id, p2Id) {
   const el = document.getElementById('facebar');
   if (!el) return;
-  const mk = (id, cls) => {
-    const nm = id || '?';
-    return '<div class="face ' + cls + '" data-side="' + cls + '"><div class="glyph">' + nm.slice(0, 1) +
-      '<img src="/api/portrait/' + encodeURIComponent(nm) + '" alt="" onerror="this.remove()"></div>' +
-      '<div class="nm"><b>' + nm + '</b><i>' + cls.toUpperCase() + ' · ' + nm + '</i></div></div>';
-  };
-  el.innerHTML = mk(p1Id, 'p1') + mk(p2Id, 'p2');
+  const a = faceInfo('p1'), b = faceInfo('p2');
+  const mk = (f, cls) =>
+    '<div class="face ' + cls + '" data-side="' + cls + '"><div class="glyph">' + f.glyph + '</div>' +
+    '<div class="muglyph">' + f.muglyph + '</div>' +
+    '<div class="nm"><b>' + f.name + (f.job ? '<span class="jb">' + f.job + '</span>' : '') + '</b>' +
+    '<i>' + f.ent + '</i></div>' +
+    (f.rec ? '<div class="rec">' + f.rec + '</div>' : '') +
+    '</div>';
+  el.innerHTML = mk(a, 'p1') + mk(b, 'p2');
   el.classList.add('on');
 }
 

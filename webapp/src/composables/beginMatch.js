@@ -67,6 +67,12 @@ export async function beginMatch(p1List, p2List, aiVal) {
   window.__tfEngineStarted = true;   // 技能条点击判据
   renderSkills();
   applyPad();
+  // 加载中遮罩（旧 l.7048-7049 口径）：进战斗加载 = 默认形态（进度条+强尼），
+  // 二阶段（stage2 佐助）只在结算过渡用 —— 迁移漏项（2026-12-01 用户报「加载中界面没了」）
+  const readyEl = document.getElementById('ready');
+  if (readyEl) { readyEl.classList.remove('stage2'); readyEl.classList.add('on'); }
+  const canvasEl = document.getElementById('ikemen-canvas');
+  if (canvasEl) canvasEl.classList.add('on');
   const toolsEl = document.getElementById('tools');
   if (toolsEl) toolsEl.classList.add('on');
   // 开场键位提示（旧 l.7057-7064 口径：12s 后淡出，不长期压住引擎左上角）
