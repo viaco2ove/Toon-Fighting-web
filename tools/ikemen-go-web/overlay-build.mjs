@@ -90,6 +90,20 @@ if (!STAMP_ONLY) {
   console.log(`编译完成 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
+// ---- 2.5) 保留引擎自带戳记里的源码树信息 ----
+// tools/build-engine.sh 生成的戳记含 source_tree_sha256 / git_commit / git_dirty_files，
+// overlay 编译会覆盖它 —— 先读出来，合并进我们自己的戳记。
+const upstreamStamp = path.join(ENGINE, 'bin', 'ikemen-v2.wasm.build.txt');
+let up = {};
+try {
+  const upText = fs.readFileSync(upstreamStamp, 'utf8');
+  const lineRe = /^(source_tree_sha256|git_commit|git_dirty_files|build_command|go_version)\s*=\s*(.*)$/;
+  for (const line of upText.split(/\r?\n/)) {
+    const m = lineRe.exec(line);
+    if (m) up[m[1]] = m[2].trim();
+  }
+} catch { /* 首次构建没有 */ }
+
 // ---- 3) 戳记 ----
 const stamp = path.join(ENGINE, 'bin', 'ikemen-v2.wasm.build.txt');
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
@@ -107,6 +121,9 @@ const stampBody = [
   `engine_bytes  = ${fs.statSync(OUT).size}`,
   `overlay_json  = ${OVERLAY}`,
   `overlay_files = ${Object.keys(overlay.Replace).length}`,
+  ...(up.source_tree_sha256 ? [`source_tree_sha256 = ${up.source_tree_sha256}`] : []),
+  ...(up.git_commit ? [`git_commit = ${up.git_commit}`] : []),
+  ...(up.git_dirty_files ? [`git_dirty_files = ${up.git_dirty_files}`] : []),
   `build_command = GOEXPERIMENT=arenas GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -overlay <overlay.json> -trimpath -buildvcs=false -o bin/ikemen-v2.wasm ./src`,
   `go_version = ${run(goBin, ['version'], { env }).trim()}`,
   '',

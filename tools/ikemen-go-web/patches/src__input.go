@@ -1924,7 +1924,9 @@ func (ai *AiInput) Update(level float32) {
 		return
 	}
 
-	var chance, time int32 = 15, 60
+	// [overlay] AI 难度定制①：方向键抖动随难度递减（原版固定 15/60，完全不看 level）
+	// level1 → 1/7 概率、方向按住 35 帧（几乎不晃）；level8 → 1/17、70 帧（≈原值 15/60）
+	var chance, time int32 = int32(6.0+1.4*float64(level)), int32(30+5*float64(level))
 
 	// Helper to jam a button for a given time
 	jam := func(t *int32) bool {
@@ -1945,7 +1947,8 @@ func (ai *AiInput) Update(level float32) {
 		ai.dir = Rand(0, 7)
 	}
 
-	// [overlay] AI 难度曲线自定义：低难度更稀疏（level1 约 3.6x），level8 保持原值
+	// [overlay] AI 难度定制②：按键频率按难度拉开（原版 level1→level8 只有 2 倍差）
+	// level1 约 3.6x 稀疏（1076→3713 帧）；level8 保持原值 525
 	chance, time = int32((165.0-11.25*float64(level))*(1.0+0.35*float64(8.0-float64(level)))*7), 30
 	jam(&ai.at)
 	jam(&ai.bt)
