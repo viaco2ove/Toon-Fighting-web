@@ -1,0 +1,94 @@
+{
+  "name": "@toonfighting/ikemen-go-web-engine",
+  "version": "2.4.0",
+  "private": true,
+  "description": "Ikemen GO web 引擎（wasm）版本登记与定制记录 —— Toon-Fighting-web 的对局引擎",
+  "engine": {
+    "name": "Ikemen GO",
+    "upstream": "github.com/ikemen-engine/Ikemen-GO",
+    "flavor": "Mugen Studio 2.4 web sync (spectating + winner-stays lobbies)",
+    "sourceRepo": "../Toon-WebMUGEN-2.0/ikemen-go-web",
+    "module": "github.com/ikemen-engine/Ikemen-GO",
+    "goDirective": "1.20",
+    "gitCommit": "47eafed",
+    "gitCommitTitle": "Sync to the web engine of Mugen Studio 2.4: spectating and winner-stays lobbies",
+    "gitCommitDate": "2026-11-14T21:06:49-08:00",
+    "sourceTreeSha256": null,
+    "sourceFileCount": 197,
+    "features": [
+      "spectating（观战）",
+      "winner-stays lobbies（胜者留场房间）",
+      "netplay（联机大厅）"
+    ]
+  },
+  "build": {
+    "target": "web/wasm",
+    "goVersion": "go1.23.4 windows/amd64",
+    "goInstallDir": "D:Go",
+    "gopath": "D:go-workspace",
+    "goproxy": "https://goproxy.cn,direct",
+    "command": "GOEXPERIMENT=arenas GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -buildvcs=false -o bin/ikemen-v2.wasm ./src",
+    "overlayCommand": "go build -overlay <overlay.json> -trimpath -buildvcs=false -o bin/ikemen-v2.wasm ./src",
+    "notes": [
+      "GOEXPERIMENT=arenas 限定 Go 1.23.x（1.24 默认开启、1.25 移除该实验）",
+      "-buildvcs=false 必需：否则 git revision/dirty 标志会嵌进二进制",
+      "-trimpath 保留：产物可复现",
+      "wasm 编译不需要 MSYS2（那是编原生 exe 的依赖）",
+      "Git Bash 里 Windows 路径要用 cygpath -u 转换（D:/Go/bin → /d/Go/bin）"
+    ]
+  },
+  "artifacts": {
+    "wasm": {
+      "path": "ikemen.wasm",
+      "bytes": 24579697,
+      "sha256": "b45ebd86bc8621b647fc47b464cb7eca80800666c8c16c8d7dafdd72a0805752",
+      "role": "项目根 = 线上引擎（进 APK，android_h5/sync.mjs 的 rootFiles）",
+      "builtAt": "2026-11-30T06:52:17.137Z"
+    },
+    "built": {
+      "path": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm",
+      "bytes": 24579697,
+      "sha256": "b45ebd86bc8621b647fc47b464cb7eca80800666c8c16c8d7dafdd72a0805752",
+      "stamp": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm.build.txt"
+    },
+    "backup": {
+      "path": "ikemen.wasm.orig-backup",
+      "bytes": 25250696,
+      "sha256": "04d95d2652bbc0b3e4a659b5948353f011768cb46f8c89a01813999ed825e1e2",
+      "note": "替换前的线上引擎（2026-11-14 09:01 构建，早于 2.4 同步 commit 约 28 小时）"
+    }
+  },
+  "customizations": {
+    "mechanism": "Go -overlay（构建期替换/新增源文件，引擎源码零改动）",
+    "overlayBuild": "node tools/ikemen-go-web/overlay-build.mjs [--deploy]",
+    "patchGenerator": "node tools/ikemen-go-web/make-patches.cjs",
+    "patches": [
+      {
+        "file": "patches/src__input.go",
+        "target": "src/input.go",
+        "scope": "AI 难度①：方向键抖动（原版 chance,time=15,60 完全不看 level → 随难度递增）"
+      },
+      {
+        "file": "patches/src__char.go",
+        "target": "src/char.go",
+        "scope": "AI 难度②：作弊出招概率（原版 level1 1.5%→level8 11.1% → level1 8.6%→level8 42.9%）"
+      }
+    ],
+    "note": "按键频率的 level 曲线也已在 patches/src__input.go 内（level1 约 3.6x 稀疏，level8 不变）"
+  },
+  "deployment": {
+    "toProject": "node tools/ikemen-go-web/overlay-build.mjs --deploy（自动备份 ikemen.wasm）",
+    "toApk": "node .zcode/skills/h5-app-install/deploy.mjs（wasm 在 APK 里，漏 cap sync 手机上还是旧引擎）",
+    "verify": [
+      "cmp 基线产物 vs overlay 产物：必须不同（否则 overlay 没生效）",
+      "引擎仓 git status 只应有 src/netplay_desktop.go（桌面端类型修正，wasm 不走该路径）"
+    ]
+  },
+  "relatedSkills": [
+    ".zcode/skills/build-engine-wasm/",
+    ".zcode/skills/ikemen_go_build/",
+    ".zcode/skills/h5-app-install/"
+  ],
+  "docs": "tools/ikemen-go-web/README.md",
+  "updatedAt": "2026-11-30T06:52:42.170Z"
+}
