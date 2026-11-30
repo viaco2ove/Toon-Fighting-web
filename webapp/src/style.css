@@ -1139,3 +1139,19 @@
 /* 设置面板版本行（对齐 Toonflow-game-web .settings-version-row 口径） */
 .tf-version-row{display:flex;align-items:center;gap:10px;color:#8a9ab5;font-size:13px;font-weight:600;padding:6px 4px}
 .tf-version-row .vsep{color:#3a4356}
+
+/* 生存败北三选项面板（继续挑战/重新选人/放弃，2026-11-30） */
+#survend{position:fixed;inset:0;z-index:78;display:none;align-items:center;justify-content:center;
+  background:rgba(4,5,8,.78);backdrop-filter:blur(3px)}
+#survend.on{display:flex}
+#survend .box{width:min(430px,92vw);background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;padding:26px 26px 20px;text-align:center}
+#survend .t{font-size:20px;font-weight:900;letter-spacing:.08em;color:#ffb4ad}
+#survend .d{font-size:13px;color:var(--dim);margin-top:8px;line-height:1.7}
+#survend .btns{display:flex;gap:10px;justify-content:center;margin-top:20px}
+#survend .btns button{cursor:pointer;font-family:inherit;flex:1;font-size:14px;font-weight:900;letter-spacing:.14em;
+  text-indent:.14em;padding:12px 0;border-radius:10px;border:1px solid var(--line);background:#12161f;color:var(--txt);transition:.16s}
+#survend .btns button:hover{border-color:var(--cyan);box-shadow:0 6px 18px rgba(79,195,247,.15)}
+#survend .btns button.primary{color:var(--gold);border-color:#4d3d12;background:linear-gradient(180deg,#1d1708,#120e05)}
+#survend .btns button.primary:hover{box-shadow:0 6px 18px rgba(255,194,51,.15);border-color:var(--gold)}
+#survend .hint{font-size:11.5px;color:#5d687a;margin-top:14px}

@@ -104,8 +104,8 @@ export function onTfOver(payload) {
   window.__tfOverLast = { w, r, at: Date.now() };
 }
 
-/** 结算信号（TF_RESULT / tf-result.ini 轮询）：生存续关链 / 回选人屏 */
-export function onMatchResult(winner) {
+/** 结算信号（TF_RESULT / tf-result.ini 轮询）：生存续关链 / 三选项面板 */
+export async function onMatchResult(winner) {
   if (matchSettled) return;
   matchSettled = true;
   window.__tfMatchSettled = winner; // 探针观测点
@@ -114,17 +114,40 @@ export function onMatchResult(winner) {
   const MODE = shared.MODE;
   if (MODE === 'survival') {
     const stage = Number(q.get('stage') || 1);
+    // 生存进度保存（旧 l.6646-6659 口径）：best 只升不降；败=保留原关可继续
+    const { saveSurvProgress } = await import('./survivalProgress.js');
+    saveSurvProgress(winner === 1 ? stage + 1 : stage, winner === 1);
     if (winner === 1) {
       // 生存续关链：reload 下一关（ai 已乘系数；编队整队带回）
+      const { survAiAt } = await import('./survivalProgress.js');
       const p = new URLSearchParams();
       p.set('mode', 'survival'); p.set('stage', String(stage + 1));
-      p.set('ai', String(stage + 1)); // 具体系数换算在 survAiAt（后续接 survStore）
-      const p1 = q.get('p1');
-      if (p1) p.set('p1', p1);
+      p.set('ai', String(survAiAt(stage + 1))); // 已乘系数（URL ai 原样恢复会丢难度档）
+      for (const [i, k] of ['p1', 'p1a', 'p1b'].entries()) {
+        const v = q.get(k);
+        if (v) p.set(k, v);
+      }
+      if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
       setTimeout(() => { location.href = location.pathname + '?' + p.toString() + '&auto=1'; }, 3000);
       return;
     }
-    setTimeout(() => { location.href = location.pathname; }, 3000);
+    // 败北 → 三选项面板（用户 2026-11-30 指令：继续挑战 / 重新选人 / 放弃）
+    const { useSurvEndStore } = await import('../stores/survEnd.js');
+    const surv = await import('../stores/surv.js').then((m) => m.useSurvStore());
+    const rec = surv.read((await import('./survivalProgress.js')).survStoryKey());
+    const best = (rec && rec.best) || stage;
+    const end = useSurvEndStore();
+    end.open(
+      '生存中止于第 ' + stage + ' 关 · 历史最佳 ' + best + ' 关',
+      {
+        stage,
+        ai: Number(q.get('ai') || 3),
+        p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
+        conn: q.get('conn') === '1',
+        session: q.get('session') || '',
+      },
+    );
+    window.__tfSurvEndShown = Date.now(); // 探针观测点
     return;
   }
   // 普通/对战/练习：6s 自动 reload 回选人屏（旧口径）
@@ -143,6 +166,8 @@ export function installBattleLayer() {
     // TF_FIGHT → 揭幕（旧 revealBattle 口径：撤 ready 遮罩 → battleIntro）
     revealBattle();
   });
+  // 调试钩子（旧 l.6715）：探针可注入一次结算（真机回归「打完一局不黑屏」用）
+  window.__tfInjectResult = (w) => onMatchResult(w);
 }
 
 /** 揭幕唯一入口（旧 revealBattle l.6433）：结算后不再揭幕；battleIntro 只走一次 */

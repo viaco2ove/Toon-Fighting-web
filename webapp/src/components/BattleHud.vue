@@ -1,6 +1,9 @@
 <script setup>
 // 战斗层 HUD 组件：保留旧 DOM id（facebar/speech/rann/countdown/tools/hud/aibad/
 // warn/keyecho/headav/ready/cover），探针零改动。数据接线在迁移后期逐块完成。
+// 生存败北三选项面板（#survend，2026-11-30 新增）：继续挑战/重新选人/放弃
+import { useSurvEndStore } from '../stores/survEnd.js';
+const survEnd = useSurvEndStore();
 </script>
 
 <template>
@@ -33,6 +36,18 @@
       </div>
     </div>
     <div id="warn"></div>
+    <div id="survend" :class="{ on: survEnd.on }">
+      <div class="box">
+        <div class="t">生存挑战失败</div>
+        <div class="d" id="survend-msg">{{ survEnd.msg }}</div>
+        <div class="btns">
+          <button class="primary" id="survend-retry" @click="survEnd.continueRetry()">继续挑战</button>
+          <button id="survend-reshuffle" @click="survEnd.reshuffle()">重新选人</button>
+          <button id="survend-quit" @click="survEnd.giveUp()">放 弃</button>
+        </div>
+        <div class="hint">进度已保留 · 「继续挑战」用原编队重打本关</div>
+      </div>
+    </div>
     <div id="keyecho"></div>
     <div id="headav"></div>
     <div id="focusTip">点一下画面，把键盘焦点交给游戏</div>

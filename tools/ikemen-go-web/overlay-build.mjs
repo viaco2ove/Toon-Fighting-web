@@ -15,25 +15,33 @@
 //   key 可以是**引擎仓里不存在的路径** → 相当于往 package 里注入新文件。
 //   ⚠️ 新文件必须 package main 且符号被引用（否则被 linker 剔除，产物无变化）。
 //
-// 环境变量：
-//   ENGINE_REPO  引擎仓（默认 ../Toon-WebMUGEN-2.0/ikemen-go-web）
-//   GO_DIR       Go 根（默认 D:/Go）
-//   GOPATH       模块缓存（默认 D:/go-workspace）
-//   OVERLAY_JSON overlay 配置文件路径（默认本目录 overlay.json）
+// 路径配置：读 tools/ikemen-go-web/.env（ENGINE / source_dir / replaced_with）
+//   优先级：环境变量 > .env > 内置默认。改机器只需改 .env，不用动脚本。
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ENGINE = process.env.ENGINE_REPO
-  || path.resolve(HERE, '../../../Toon-WebMUGEN-2.0/ikemen-go-web');
-const GO_DIR = process.env.GO_DIR || 'D:/Go';
-const OVERLAY = process.env.OVERLAY_JSON || path.join(HERE, 'overlay.json');
+const require = createRequire(import.meta.url);
+const cfg = require('./env.cjs');
+
+const ENGINE = cfg.ENGINE;
+const GO_DIR = cfg.GO_DIR;
+const OVERLAY = cfg.OVERLAY_JSON;
 const args = process.argv.slice(2);
 const DEPLOY = args.includes('--deploy');
 const STAMP_ONLY = args.includes('--stamp-only');
+
+if (!cfg.envFileExists) {
+  console.warn('⚠ 找不到 ' + cfg.envFile + '（用内置默认路径）');
+}
+console.log('配置来源：' + cfg.envFile + (cfg.envFileExists ? '' : '（缺失）'));
+console.log('  ENGINE        = ' + ENGINE);
+console.log('  source_dir    = ' + cfg.SOURCE_DIR);
+console.log('  replaced_with = ' + cfg.PATCHES_DIR);
 
 function run(cmd, cmdArgs, opts = {}) {
   const r = spawnSync(cmd, cmdArgs, { encoding: 'utf8', ...opts });
@@ -51,7 +59,7 @@ if (!fs.existsSync(goBin)) {
 }
 
 // ---- 1) 组装 overlay.json（把 patches/ 下的文件映射到引擎源码路径）----
-const patchesDir = path.join(HERE, 'patches');
+const patchesDir = cfg.PATCHES_DIR;
 const overlay = { Replace: {} };
 if (fs.existsSync(patchesDir)) {
   for (const f of fs.readdirSync(patchesDir)) {

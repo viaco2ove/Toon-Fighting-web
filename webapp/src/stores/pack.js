@@ -52,7 +52,13 @@ export const usePackStore = defineStore('pack', {
         r = await fetch('/api/packs/' + encodeURIComponent(dir) + '/files', { signal: AbortSignal.timeout(8000) }).then((x) => x.json());
       } catch { return { ok: false, error: '网络失败' }; }
       if (!r || !r.ok || !r.files) return { ok: false, error: (r && r.error) || '拿不到资产集清单' };
-      try { globalThis.ikemenVfsMount('pack:' + dir, r.baseUrl, r.files); }
+      // baseUrl 根绝对化：服务端给的是 './workshops/...'（页面相对路径），
+      // 旧版页面在根路径没问题，Vue 版页面在 /dist/ 下会解析成 /dist/workshops/ → 404。
+      // 根绝对化对两宿主都安全：PC=仓库根直出；手机 capacitorShim 的正则
+      // 对 /packs/ 前缀同样重写到 MCP 服务。
+      const base = String(r.baseUrl || '');
+      const absBase = (/^https?:/i.test(base) || base.startsWith('/')) ? base : '/' + base.replace(/^\.\//, '');
+      try { globalThis.ikemenVfsMount('pack:' + dir, absBase, r.files); }
       catch (e) { return { ok: false, error: (e && e.message) || String(e) }; }
       this.mounted = dir;
       if (r.defs && typeof r.defs === 'object') this.packDefs = r.defs;
