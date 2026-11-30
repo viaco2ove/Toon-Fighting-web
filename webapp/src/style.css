@@ -260,24 +260,24 @@
   /* 角色网格（2026-12-01 用户要求）：全部角色一次性渲染、格子变小、容器滚动，
      手机竖屏/横屏都直接看到全部 15 个。列数按宽度自适应（5~8 列）。 */
   .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;align-content:start;
-    display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:5px;padding-bottom:4px;
-    grid-auto-rows:minmax(46px,auto)}
-  #select .rozlist .k{position:relative;cursor:pointer;font-family:inherit;text-align:left;padding:4px 5px 5px;border-radius:4px;
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:7px;padding-bottom:4px;
+    grid-auto-rows:minmax(64px,auto)}
+  #select .rozlist .k{position:relative;cursor:pointer;font-family:inherit;text-align:left;padding:7px 8px 9px;border-radius:4px;
     border:2px solid rgba(255,255,255,.72);color:#fff;overflow:hidden;
     background:linear-gradient(160deg,rgba(74,52,58,.9),rgba(30,20,24,.94))}
   #select .rozlist .k:hover{border-color:var(--gold);background:linear-gradient(160deg,rgba(112,72,72,.9),rgba(46,30,34,.94))}
   #select .rozlist .k.sel{border-color:#ffd34d;box-shadow:0 0 14px rgba(255,211,77,.6),inset 0 0 16px rgba(255,211,77,.2)}
-  #select .rozlist .k .face{position:absolute;top:4px;left:4px;width:clamp(17px,1.6vw,24px);height:clamp(17px,1.6vw,24px);image-rendering:pixelated;
+  #select .rozlist .k .face{position:absolute;top:4px;left:4px;width:clamp(17px,1.9vw,32px);height:clamp(17px,1.9vw,32px);image-rendering:pixelated;
     border:1px solid rgba(255,255,255,.55);border-radius:3px;background:#0b0b12}
   #select .rozlist .k .face.ava{image-rendering:auto;object-fit:cover;object-position:center top}
   #select .rozlist .k .ord{position:absolute;top:-1px;right:-1px;min-width:16px;height:16px;line-height:16px;text-align:center;font-size:9px;font-weight:900;
     color:#241a06;background:linear-gradient(180deg,#ffe08a,#e2a308);border-bottom-left-radius:8px;z-index:2}
-  #select .rozlist .k .fig{display:flex;align-items:flex-end;justify-content:center;height:clamp(18px,2.6vh,26px);margin-top:2px}
+  #select .rozlist .k .fig{display:flex;align-items:flex-end;justify-content:center;height:clamp(24px,4.5vh,48px);margin-top:2px}
   #select .rozlist .k .fig img{max-height:100%;width:auto;image-rendering:pixelated;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
-  #select .rozlist .k .nm{display:block;font-size:10px;font-weight:900;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #select .rozlist .k .sub{display:block;font-size:8px;color:#dcc6ba;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .nm{display:block;font-size:12.5px;font-weight:900;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .sub{display:block;font-size:10px;color:#dcc6ba;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #select .rozlist .k .sub em{font-style:normal;color:var(--cyan);font-family:Consolas,monospace}
-  #select .rozlist .k .jobline{display:inline-block;font-size:8px;letter-spacing:.1em;color:var(--gold);border:1px solid rgba(255,194,51,.45);
+  #select .rozlist .k .jobline{display:inline-block;font-size:10px;letter-spacing:.1em;color:var(--gold);border:1px solid rgba(255,194,51,.45);
     border-radius:10px;padding:0 6px;margin-top:3px}
   /* 底部 */
   #select .foot{position:absolute;left:14px;right:14px;bottom:14px;height:66px;z-index:20;display:flex;gap:10px;align-items:stretch}
@@ -392,6 +392,8 @@
     .pager{gap:6px;font-size:9.5px}
     .pager .pgt i{display:none}
     #select .rozlist .k{padding:4px 4px 5px}
+    /* 窄窗（≤920px）压回桌面放大前的 fig 高度；手机块各自另有覆盖 */
+    #select .rozlist .k .fig{height:clamp(18px,2.6vh,26px)}
     #select .rozlist .k .nm{font-size:10px}
     #select .rozlist .k .sub{font-size:7.5px}
     #select .rozlist .k .jobline{display:none}
@@ -869,7 +871,10 @@
     .phasebar{height:16px;font-size:8.5px;gap:4px}
     .phasebar span{padding:0 4px;height:14px}
     .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:4px;
-      grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-rows:minmax(48px,auto)}
+      grid-template-columns:repeat(auto-fill,minmax(62px,1fr));grid-auto-rows:minmax(48px,auto);gap:5px}
+    /* 手机竖屏保持桌面放大前的卡片尺寸（2026-12-01 名单卡只放大 PC） */
+    #select .rozlist .k{padding:4px 5px 5px}
+    #select .rozlist .k .nm{font-size:10px;margin-top:2px}
     #select .rozlist .k .fig{height:20px}
     #select .rozlist .k .sub{display:none}
     #select .foot{left:8px;right:8px;bottom:8px}
