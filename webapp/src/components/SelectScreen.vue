@@ -81,15 +81,17 @@ const curKey = computed(() => {
   return arr[actIdx()] || arr.slice(0, sel.teamSize).find(Boolean) || null;
 });
 const totalPages = computed(() => Math.max(1, Math.ceil(sel.pool.length / PAGE_SIZE)));
-const pageItems = computed(() => {
-  // 手动翻页不跟随（pageLock）；选中项在其它页时自动翻过去
+// page 跟随/钳制是【副作用】，不能放在 computed 里（computed 里写状态会让
+// 依赖收集错乱——pool 更新后 pager 的 v-show 反而被旧一轮渲染盖掉，2026-12-01 实锤）：
+// 移到 watch，computed 只做纯切片
+watch(() => sel.pool.length, () => {
   if (!sel.pageLock) {
     const idx = sel.pool.findIndex((x) => x.key === curKey.value);
     if (idx >= 0) sel.page = Math.floor(idx / PAGE_SIZE);
   }
   sel.page = Math.max(0, Math.min(sel.page, totalPages.value - 1));
-  return sel.pool.slice(sel.page * PAGE_SIZE, sel.page * PAGE_SIZE + PAGE_SIZE);
 });
+const pageItems = computed(() => sel.pool.slice(sel.page * PAGE_SIZE, sel.page * PAGE_SIZE + PAGE_SIZE));
 function setPage(d) { sel.pageLock = true; sel.page = Math.max(0, sel.page + d); }
 
 // ---- 交互：pick / 随机 / 顺序 / 两段式（旧 l.4581-4695 原样） ----
