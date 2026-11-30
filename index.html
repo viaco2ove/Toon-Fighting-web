@@ -257,24 +257,25 @@
   #select .minfo .ent{font-size:11px;color:var(--cyan);font-family:Consolas,monospace}
   #select .minfo .job{font-size:9.5px;letter-spacing:.12em;color:var(--gold);border:1px solid rgba(255,194,51,.5);border-radius:12px;padding:1.5px 9px}
   #select .minfo.empty{font-size:10.5px;color:rgba(255,233,224,.7)}
-  .rozlist{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  #select .rozlist .k{position:relative;cursor:pointer;font-family:inherit;text-align:left;padding:6px 7px 7px;border-radius:4px;
+  /* 名单卡桌面放大（2026-12-01）：fig/nm/sub/jobline/face 全档 +1.5~2 号；窄窗与手机由下方 media 块压回 */
+  .rozlist{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-height:0;overflow-y:auto;align-content:start}
+  #select .rozlist .k{position:relative;cursor:pointer;font-family:inherit;text-align:left;padding:8px 9px 10px;border-radius:4px;
     border:2px solid rgba(255,255,255,.72);color:#fff;overflow:hidden;
     background:linear-gradient(160deg,rgba(74,52,58,.9),rgba(30,20,24,.94))}
   #select .rozlist .k:hover{border-color:var(--gold);background:linear-gradient(160deg,rgba(112,72,72,.9),rgba(46,30,34,.94))}
   #select .rozlist .k.sel{border-color:#ffd34d;box-shadow:0 0 14px rgba(255,211,77,.6),inset 0 0 16px rgba(255,211,77,.2)}
-  #select .rozlist .k .face{position:absolute;top:5px;left:5px;width:clamp(20px,2.1vw,30px);height:clamp(20px,2.1vw,30px);image-rendering:pixelated;
+  #select .rozlist .k .face{position:absolute;top:5px;left:5px;width:clamp(20px,2.2vw,36px);height:clamp(20px,2.2vw,36px);image-rendering:pixelated;
     border:1px solid rgba(255,255,255,.55);border-radius:3px;background:#0b0b12}
   #select .rozlist .k .face.ava{image-rendering:auto;object-fit:cover;object-position:center top}
   #select .rozlist .k .ord{position:absolute;top:-1px;right:-1px;min-width:18px;height:18px;line-height:18px;text-align:center;font-size:10px;font-weight:900;
     color:#241a06;background:linear-gradient(180deg,#ffe08a,#e2a308);border-bottom-left-radius:8px;z-index:2}
-  #select .rozlist .k .fig{display:flex;align-items:flex-end;justify-content:center;height:clamp(26px,4vh,42px);margin-top:3px}
+  #select .rozlist .k .fig{display:flex;align-items:flex-end;justify-content:center;height:clamp(26px,5.5vh,60px);margin-top:3px}
   #select .rozlist .k .fig img{max-height:100%;width:auto;image-rendering:pixelated;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6))}
-  #select .rozlist .k .nm{display:block;font-size:11px;font-weight:900;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #select .rozlist .k .sub{display:block;font-size:8.5px;color:#dcc6ba;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .nm{display:block;font-size:13px;font-weight:900;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #select .rozlist .k .sub{display:block;font-size:10px;color:#dcc6ba;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #select .rozlist .k .sub em{font-style:normal;color:var(--cyan);font-family:Consolas,monospace}
-  #select .rozlist .k .jobline{display:inline-block;font-size:8.5px;letter-spacing:.1em;color:var(--gold);border:1px solid rgba(255,194,51,.45);
-    border-radius:10px;padding:0 6px;margin-top:3px}
+  #select .rozlist .k .jobline{display:inline-block;font-size:10px;letter-spacing:.1em;color:var(--gold);border:1px solid rgba(255,194,51,.45);
+    border-radius:10px;padding:0 6px;margin-top:4px}
   #select .rozlist .k.void{visibility:hidden;pointer-events:none}
   /* 底部 */
   #select .foot{position:absolute;left:14px;right:14px;bottom:14px;height:66px;z-index:20;display:flex;gap:10px;align-items:stretch}
@@ -389,6 +390,8 @@
     .pager{gap:6px;font-size:9.5px}
     .pager .pgt i{display:none}
     #select .rozlist .k{padding:5px 5px 6px}
+    /* 窄窗（≤920px）保持放大前的 fig 高度；手机块各自另有更小的 fig 覆盖 */
+    #select .rozlist .k .fig{height:clamp(26px,4vh,42px)}
     #select .rozlist .k .nm{font-size:10.5px}
     #select .rozlist .k .sub{font-size:8px}
     #select .rozlist .k .jobline{display:none}
@@ -864,7 +867,10 @@
     .listrow{height:20px;gap:6px}
     .phasebar{height:16px;font-size:8.5px;gap:4px}
     .phasebar span{padding:0 4px;height:14px}
-    .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:4px;grid-auto-rows:minmax(62px,auto)}
+    .rozlist{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:4px;grid-auto-rows:minmax(62px,auto);gap:6px}
+    /* 手机保持桌面放大前的卡片尺寸（2026-12-01 名单卡只放大 PC） */
+    #select .rozlist .k{padding:6px 7px 7px}
+    #select .rozlist .k .nm{font-size:11px;margin-top:4px}
     #select .rozlist .k .fig{height:24px}
     #select .rozlist .k .sub{display:none}
     #select .foot{left:8px;right:8px;bottom:8px}

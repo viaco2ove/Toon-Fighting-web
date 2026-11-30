@@ -4,6 +4,16 @@ import { shared } from '../state/shared.js';
 import { useEngine } from './useEngine.js';
 import { usePackStore } from '../stores/pack.js';
 import { useBattleStore } from '../stores/battle.js';
+// 静态导入（动态 import 在这里会被 Vite 内联到主 chunk，导出被 tree-shake 掉，
+// 运行时拿到 undefined → 整个 beginMatch 的 await 链断在静默的 Promise rejection，
+// 2026-12-01 实锤：看门狗启动闸一直没置位）
+import { setWatchdogEngineStarted } from './useWatchdog.js';
+import { engineGone as watchdogEngineGone } from './useWatchdog.js';
+// 全部静态导入：动态 import 在打包后可能被内联到主 chunk 而丢掉导出，
+// 运行时拿到 undefined → await 链静默断掉（无异常、无日志，最难查的一类坑）
+import { renderFacebar, showAIBadge } from './battleLayer.js';
+import { renderSkills } from './useMoves.js';
+import { applyPad, setPadEngineStarted } from './usePadJoy.js';
 
 /** buildEngineArgv（旧 l.6951-7001 原样）：turns 摊命 / 奇偶分边 / def 路径解析 */
 export function buildEngineArgv(p1List, p2List, aiVal) {
@@ -56,10 +66,6 @@ export async function beginMatch(p1List, p2List, aiVal) {
   window.__tfArgv = argv; // 探针观测点
 
   // HUD：头像条 + AI 徽章 + 技能条 + 菜单/换人工具条（旧 startEngine 的 render 连）
-  const { renderFacebar, showAIBadge } = await import('./battleLayer.js');
-  const { renderSkills } = await import('./useMoves.js');
-  const { applyPad, setPadEngineStarted } = await import('./usePadJoy.js');
-  const { setWatchdogEngineStarted } = await import('./useWatchdog.js');
   renderFacebar(battle.curP1, battle.curP2);
   showAIBadge(aiVal);
   setPadEngineStarted(true);
@@ -95,7 +101,9 @@ export async function beginMatch(p1List, p2List, aiVal) {
     },
   });
 
-  // 引擎退出 → engineGone 自愈（旧 l.7120-7122 口径）
+  // 引擎退出 → engineGone 自愈（旧 l.7120-7122 口径：统一走完整版，
+  // 写提示 + 1.2s 后 reload —— 旧版两档都有，Vue 版原来这个简化版在非 auto
+  // 路径直接 return，引擎一退出就永久黑屏卡死，2026-12-01 用户实锤）
   run()
     .then(() => engineGone('引擎已退出'))
     .catch((e) => engineGone('引擎异常：' + (e && e.message || e)));
@@ -103,11 +111,10 @@ export async function beginMatch(p1List, p2List, aiVal) {
   return { argv, pack: pack.curDir };
 }
 
-/** 自愈重启（旧 engineGone 简版：结算等待交给后续接线，这里先做 reload） */
+/** 自愈重启：转发到 useWatchdog 的完整版（写 warn + 延迟 reload）
+ *  —— 保留本文件导出名（旧引用点不变） */
 export function engineGone(why) {
   console.warn('[tf] engineGone:', why);
   window.__tfEngineGone = Date.now(); // 探针观测点
-  const q = new URLSearchParams(location.search);
-  if (!q.get('auto')) return; // 非直启路径：保留现场给人工处理
-  setTimeout(() => location.reload(), 2200);
+  watchdogEngineGone(why);
 }

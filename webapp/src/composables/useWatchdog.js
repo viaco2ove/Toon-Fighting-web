@@ -2,12 +2,13 @@
 // 失焦遮罩 / 按键回显 / 焦点自检 / fps 看门狗 / engineGone 三触发源统一自愈
 import { CODE2INI, tokenLabel } from './settingsLabels.js';
 import { useSettingsStore } from '../stores/settings.js';
+import { settleCleanup } from './battleLayer.js';
 
 let coverOn = false;
 let engineGoneDone = false;
 let engineStartedFlag = false;
 
-export function setWatchdogEngineStarted(v) { engineStartedFlag = v; }
+export function setWatchdogEngineStarted(v) { engineStartedFlag = v; window.__tfWatchdogStarted = !!v; }
 
 function setCover(on, why) {
   coverOn = on;
@@ -81,31 +82,77 @@ export function installWatchdog() {
   window.__tfEngineGoneFn = engineGone;   // 手动触发自愈链（探针/调试用）
   window.__tfEngineGone = 0;              // 探针观测点：发生时间戳（beginMatch 的 engineGone 也会写）
 
-  // ---- fps / 冻结看门狗（旧 l.7367-7400 口径原样） ----
-  const fpsWin = [];
-  let lastFrames = 0, lastT = Date.now(), warnTimer = 0, lowCount = 0;
-  let stallLast = -1, stallTicks = 0;
+  // ---- 黑屏 / 冻结探测器（旧 l.7139 canvasBright + l.7179 黑屏探测器 平移） ----
+  // 旧版的 fps 看门狗依赖 window.__ikemenEngineFrames —— 引擎从不写这个变量，
+  // 那一整段是死代码（旧版也一样）。真正起作用的是【亮度采样】：引擎 os.Exit
+  // 会清屏成纯黑，冻结则画面不再变化。判据 = 持续黑 + 画面不再变化（暗场淡入、
+  // 超必杀插黑都会短暂变暗但画面还在变，不会误判）。
+  const canvasBright = () => {
+    try {
+      const cv = document.getElementById('ikemen-canvas');
+      if (!cv) return -1;
+      // WebGL 帧缓冲默认 preserveDrawingBuffer=false → readPixels 读回 0（实测）。
+      // 办法：把 canvas 画到一张离屏 2D canvas 上再 getImageData（drawImage 会
+      // 触发一次有效的帧快照）。
+      if (!canvasBright._c) {
+        canvasBright._c = document.createElement('canvas');
+        canvasBright._c.width = 16; canvasBright._c.height = 16;
+      }
+      const c2 = canvasBright._c;
+      const g2 = c2.getContext('2d');
+      if (!g2) return -1;
+      g2.clearRect(0, 0, 16, 16);
+      g2.drawImage(cv, (cv.width - 16) >> 1, (cv.height - 16) >> 1, 16, 16, 0, 0, 16, 16);
+      const px = g2.getImageData(0, 0, 16, 16).data;
+      let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += (px[i] + px[i + 1] + px[i + 2]) / 3;
+      return sum / (px.length / 4);
+    } catch (e) { return -1; }
+  };
+  let blackRun = 0, blackHandled = false, blackLastLum = -1, blackLastChange = Date.now();
   setInterval(() => {
     if (!engineStartedFlag) return;
-    const warnEl = document.getElementById('warn');
+    if (window.__tfMatchSettled || blackHandled || engineGoneDone) return;
+    if (!window.__tfFightReady) { blackRun = 0; return; }
+    const lum = canvasBright();
+    if (lum < 0) { blackRun = 0; return; }         // readPixels 失效（采样不可用）不算黑屏
+    // 画面还在变化（亮度变了或非纯黑）→ 引擎在动
+    if (Math.abs(lum - blackLastLum) > 0.5 || lum >= 25) blackLastChange = Date.now();
+    blackLastLum = lum;
+    const still = Date.now() - blackLastChange;
+    if (lum < 25 && still > 2000) blackRun++; else blackRun = 0;
+    if (blackRun >= 4) {
+      blackHandled = true;
+      console.warn('[tf] FIGHT_READY 后画面持续黑且无变化（lum=' + lum.toFixed(0) + '），挂「加载中」过渡');
+      // 盖上加载中过渡（不让玩家盯死黑屏），reload 交给 engineGone 链
+      settleCleanup(true);
+      window.__tfBlackAt = Date.now(); // 探针观测点
+      engineGone('画面已黑屏');
+    }
+  }, 500);
+
+  // ---- 帧率提示（真帧计数：rAF 采样 canvas 绘制次数） ----
+  // 引擎不吐帧数（旧版 __ikemenEngineFrames 无人写），这里用 requestAnimationFrame
+  // 的回调次数近似 —— wasm 主线程被占时 rAF 也会跟着停，正好当冻结判据。
+  let rafFrames = 0, rafLast = Date.now(), fpsWin = [], warnTimer = 0, lowCount = 0;
+  const tick = () => {
+    rafFrames++;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  setInterval(() => {
+    if (!engineStartedFlag) return;
     const now = Date.now();
-    const f = window.__ikemenEngineFrames;
-    if (typeof f !== 'number') return;
-    const dt = (now - lastT) / 1000;
-    fpsWin.push((f - lastFrames) / dt);
+    const dt = (now - rafLast) / 1000;
+    rafLast = now;
+    fpsWin.push((rafFrames - (fpsWin.lastFrames || 0)) / dt);
+    fpsWin.lastFrames = rafFrames;
     if (fpsWin.length > 6) fpsWin.shift();
-    lastFrames = f; lastT = now;
     const avg = fpsWin.reduce((a, b) => a + b, 0) / fpsWin.length;
     if (fpsWin.length >= 6 && avg < 25 && !coverOn && document.visibilityState === 'visible') lowCount++;
     else lowCount = 0;
-    // 冻结检测：boot 期 0 帧不算（大包解码本来就要十几秒），出过 30 帧再起测
-    if (f > 30) {
-      if (f === stallLast && document.visibilityState === 'visible' && !coverOn) {
-        if (++stallTicks >= 8) engineGone('引擎已冻结');
-      } else stallTicks = 0;
-      stallLast = f;
-    }
     if (lowCount >= 3 && !window.__tfMatchSettled) {
+      const warnEl = document.getElementById('warn');
       if (warnEl) {
         warnEl.textContent = '帧率偏低（约 ' + avg.toFixed(0) + ' 帧 / 秒），把浏览器窗口保持在前台、或换个轻一点的角色';
         warnEl.classList.add('on');
@@ -128,5 +175,4 @@ export function engineGone(reason) {
       warnEl.classList.add('on');
     }
     setTimeout(() => location.reload(), 1200);
-  }, 2200);
-}
+  }, 2200);}
