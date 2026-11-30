@@ -72,6 +72,10 @@ export async function boot() {
     const m = q.get('mode');
     if (m && MODES.includes(m)) {
       shared.MODE = m;
+      // 选人屏状态机同步（同 toSelect 的迁移漏项）：?mode=survival 直达时
+      // sel.mode 也要跟上，否则 ok1 后卡 phase2
+      const { useSelectStore } = await import('../stores/select.js');
+      useSelectStore().reset(m);
       app.screen = 'select';
     } else {
       app.screen = 'home';

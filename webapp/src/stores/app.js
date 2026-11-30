@@ -73,6 +73,10 @@ export const useAppStore = defineStore('app', {
     },
     toSelect(mode) {
       shared.MODE = mode;
+      // 选人屏状态机同步（迁移漏项 2026-11-30 实锤）：sel.mode 不同步的话
+      // survival 分支（ok1 直跳 phase3 / p2 锁死系统随机）全部失效，
+      // 卡在 phase2 等对方选人 —— 旧版 openSelect 里 MODE/mode 是同步的
+      import('./select.js').then(({ useSelectStore }) => useSelectStore().reset(mode));
       this.screen = 'select';
       import('../composables/useSelectLogic.js').then(({ buildPool }) => buildPool());
     },
