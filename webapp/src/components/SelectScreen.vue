@@ -9,6 +9,7 @@ import { usePackStore } from '../stores/pack.js';
 import { useSurvStore } from '../stores/surv.js';
 import { poolByKey, packCharPool, resolveSlots } from '../composables/useSelectLogic.js';
 import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.js';
+import * as survProg from '../composables/survivalProgress.js';
 import { useSurvPickStore } from '../stores/survPick.js';
 import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
 import { padOn } from '../composables/usePadJoy.js';
@@ -81,18 +82,10 @@ const curKey = computed(() => {
   return arr[actIdx()] || arr.slice(0, sel.teamSize).find(Boolean) || null;
 });
 const totalPages = computed(() => Math.max(1, Math.ceil(sel.pool.length / PAGE_SIZE)));
-// page 跟随/钳制是【副作用】，不能放在 computed 里（computed 里写状态会让
-// 依赖收集错乱——pool 更新后 pager 的 v-show 反而被旧一轮渲染盖掉，2026-12-01 实锤）：
-// 移到 watch，computed 只做纯切片
-watch(() => sel.pool.length, () => {
-  if (!sel.pageLock) {
-    const idx = sel.pool.findIndex((x) => x.key === curKey.value);
-    if (idx >= 0) sel.page = Math.floor(idx / PAGE_SIZE);
-  }
-  sel.page = Math.max(0, Math.min(sel.page, totalPages.value - 1));
-});
-const pageItems = computed(() => sel.pool.slice(sel.page * PAGE_SIZE, sel.page * PAGE_SIZE + PAGE_SIZE));
-function setPage(d) { sel.pageLock = true; sel.page = Math.max(0, sel.page + d); }
+// 全部角色一次性渲染 + 容器滚动（2026-12-01 用户要求：不分页、格子变小、
+// 手机竖屏横屏都直接看到 15 个）。分页器与翻页状态保留在 store 里但不再使用。
+watch(() => sel.pool.length, () => { sel.page = 0; });
+const pageItems = computed(() => sel.pool);
 
 // ---- 交互：pick / 随机 / 顺序 / 两段式（旧 l.4581-4695 原样） ----
 function pick(key) {
@@ -345,6 +338,28 @@ const p2cap = computed(() => {
   const sc = survCfg();
   return '对手' + (sStage > 1 ? ' · 第 ' + sStage + ' 关' : '') + (sc && sc.boss ? ' · ' + sc.boss.title : '（随机）');
 });
+
+// 生存进度条（旧 l.3925 renderSurvBar 平移）：生存模式显示「下一关：第 N 关 · 历史最佳 M 关 · 原编队 K 人」
+const survBarText = computed(() => {
+  if (!survival.value) return '';
+  const { survProgress, survStoryName } = survProg;
+  const rec = survProgress();
+  const nm = (rec && rec.storyName) || survStoryName();
+  if (!rec) return (nm ? '「' + nm + '」' : '') + '尚无生存进度 · 从第 1 关开始';
+  const bits = [];
+  if (nm) bits.push('「' + nm + '」');
+  bits.push('下一关：第 ' + rec.stage + ' 关');
+  if (rec.best) bits.push('历史最佳 ' + rec.best + ' 关');
+  if (rec.team && rec.team.length) bits.push('原编队 ' + rec.team.length + ' 人');
+  return bits.join(' · ');
+});
+// 进度记录变化时同步探针观测点（旧口径 window.__tfSurvProgress）
+watch(survBarText, () => {
+  try {
+    const { survProgress } = survProg;
+    window.__tfSurvProgress = survProgress();
+  } catch (e) { /* 无进度 */ }
+}, { immediate: true });
 </script>
 
 <template>
@@ -415,11 +430,7 @@ const p2cap = computed(() => {
             <button class="qbtn" id="qbtn" :class="{ sel: qSelected }" :disabled="survival" @click="randomOne">
               <b>？</b> {{ qSelected ? '已随机' : '随机' }}<span>{{ qSelected ? '点一下取消' : '抽一个，可取消' }}</span>
             </button>
-            <div class="pager" id="pager" v-show="sel.pool.length > PAGE_SIZE">
-              <button class="pg" :disabled="sel.page === 0" @click="setPage(-1)">‹</button>
-              <span class="pgt"><b>{{ sel.page + 1 }}</b> / {{ totalPages }}<i>· 共 {{ sel.pool.length }} 个角色</i></span>
-              <button class="pg" :disabled="sel.page >= totalPages - 1" @click="setPage(1)">›</button>
-            </div>
+            <span class="pgt">共 {{ sel.pool.length }} 个角色</span>
           </div>
           <div class="rozlist" id="kgrid">
             <button v-for="e in pageItems" :key="e.key" class="k" :class="{ sel: curKey === e.key }" :data-r="e.key" @click="pick(e.key)">
@@ -429,9 +440,7 @@ const p2cap = computed(() => {
               <div class="fig"><img :src="figChain(e)[0] || ''" alt="" @error="figErr(e, $event)"></div>
               <span class="nm">{{ e.r }}</span>
               <span class="sub"><em>{{ e.id }}</em></span>
-              <span v-if="e.job" class="jobline">{{ e.job }}</span>
             </button>
-            <button v-for="i in Math.max(0, PAGE_SIZE - pageItems.length)" :key="'v' + i" class="k void" disabled></button>
           </div>
         </main>
         <aside class="panel p2" id="panelp2" :class="{ sysrand: survival, locked: sel.locked(2), active: !sel.locked(2), idle: sel.locked(2) }">
@@ -479,10 +488,10 @@ const p2cap = computed(() => {
         </div>
         <button id="btn-fight" :disabled="sel.phase !== 3" @click="onFight">{{ sel.phase === 3 ? '开 始' : '待 确 定' }}</button>
       </div>
-      <div class="survbar" id="survbar">
+      <div class="survbar" id="survbar" :class="{ on: survival }">
         <div class="sb-info">
           <span class="sb-tag">生存进度</span>
-          <span class="sb-text" id="survbar-text">—</span>
+          <span class="sb-text" id="survbar-text">{{ survBarText || '—' }}</span>
         </div>
       </div>
     </div>
