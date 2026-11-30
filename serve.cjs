@@ -1054,7 +1054,8 @@ function launchChromeApp() {
   if (!exe) { console.log('[chrome] 没找到 Chrome/Edge，--chrome 启动档失效（请手动打开页面）'); return; }
   const profile = path.join(ROOT, '.cache', 'chrome-profile');
   try { fs.mkdirSync(profile, { recursive: true }); } catch { /* 已存在 */ }
-  const url = 'http://127.0.0.1:' + PORT + '/index.html';
+  // [toon-vue] 同 electron：根路径走 '/' 路由（USE_DIST → 302 dist），别写死 /index.html
+  const url = 'http://127.0.0.1:' + PORT + '/';
   spawn(exe, [
     '--app=' + url,
     '--user-data-dir=' + profile,
@@ -1096,7 +1097,9 @@ function launchElectronApp() {
     return;
   }
   const main = path.join(ROOT, 'tools', 'gui', 'electron', 'main.cjs');
-  const env = { ...process.env, TF_PORT: String(PORT), TF_URL: 'http://127.0.0.1:' + PORT + '/index.html', TF_PARENT_PID: String(process.pid) };
+  // [toon-vue] 加载根路径 —— '/' 的路由（USE_DIST → 302 /dist/index.html）自动接管，
+  // 与浏览器行为一致；写死 /index.html 会永远落在旧版页面上。
+  const env = { ...process.env, TF_PORT: String(PORT), TF_URL: 'http://127.0.0.1:' + PORT + '/', TF_PARENT_PID: String(process.pid) };
   // 某些 IDE（如 WorkBuddy）会给自己子进程注入 ELECTRON_RUN_AS_NODE=1，
   // 不清掉的话 electron.exe 会被当纯 Node 跑，require('electron') 直接炸
   delete env.ELECTRON_RUN_AS_NODE;
