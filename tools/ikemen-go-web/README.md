@@ -218,6 +218,30 @@ node ../../.zcode/skills/h5-app-install/deploy.mjs
 
 ---
 
+## 三点五、路径配置（.env）
+
+所有绝对路径集中在 `tools/ikemen-go-web/.env`，换机器只改这个文件：
+
+    ENGINE=D:/.../Toon-WebMUGEN-2.0/ikemen-go-web     引擎源码仓根（bin/ 在它下面）
+    source_dir=D:/.../ikemen-go-web/                   引擎源码目录（src/ 的父目录）
+    replaced_with=D:/.../tools/ikemen-go-web/patches/ overlay 补丁目录
+
+读取逻辑在 `tools/ikemen-go-web/env.cjs`（两个脚本共用）：
+**环境变量 > .env 文件 > 内置默认**；路径统一转绝对路径并去尾分隔符
+（Windows/POSIX 混写不会出问题）。
+
+| 脚本 | 用到的键 |
+|---|---|
+| `make-patches.cjs` | source_dir（读引擎源码）、replaced_with（写补丁） |
+| `overlay-build.mjs` | ENGINE（编译产物目录）、replaced_with（补丁目录）、OVERLAY_JSON（映射输出） |
+
+补丁文件命名规则：`patches/` 下的文件名 = **引擎内相对路径**，目录分隔符写成 `__`
+（如 `src__input.go` → 引擎仓 `src/input.go`）。
+
+    node tools/ikemen-go-web/make-patches.cjs           # 从引擎源码重新生成补丁
+    node tools/ikemen-go-web/overlay-build.mjs           # 组装 overlay 并编译
+    node tools/ikemen-go-web/overlay-build.mjs --deploy  # 编译并覆盖 ikemen.wasm（自动备份）
+
 ## 四、验证清单（换引擎后必查）
 
 - [ ] `node overlay-build.mjs` 编译成功、无警告

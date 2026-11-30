@@ -13,13 +13,15 @@
     "gitCommit": "47eafed",
     "gitCommitTitle": "Sync to the web engine of Mugen Studio 2.4: spectating and winner-stays lobbies",
     "gitCommitDate": "2026-11-14T21:06:49-08:00",
-    "sourceTreeSha256": null,
+    "sourceTreeSha256": "78b457d01478b898e42d189a7ba4c5864e05ac223feb292713163a70036828c4",
     "sourceFileCount": 197,
     "features": [
       "spectating（观战）",
       "winner-stays lobbies（胜者留场房间）",
       "netplay（联机大厅）"
-    ]
+    ],
+    "gitCommitFull": "47eafedcd2e5c68c6d3ddd3ef2f82932daae8cc6",
+    "gitDirtyFiles": 1
   },
   "build": {
     "target": "web/wasm",
@@ -90,5 +92,15 @@
     ".zcode/skills/h5-app-install/"
   ],
   "docs": "tools/ikemen-go-web/README.md",
-  "updatedAt": "2026-11-30T06:52:42.170Z"
+  "updatedAt": "2026-11-30T07:23:42.834Z",
+  "config": {
+    "envFile": "tools/ikemen-go-web/.env",
+    "envKeys": {
+      "ENGINE": "引擎源码仓根（bin/ 在它下面）",
+      "source_dir": "引擎源码目录（src/ 的父目录）",
+      "replaced_with": "overlay 补丁目录（补丁文件名 = 引擎内相对路径，__ 表示目录分隔符）"
+    },
+    "priority": "环境变量 > .env 文件 > 内置默认（见 tools/ikemen-go-web/env.cjs）",
+    "note": "换机器只改 .env，脚本与文档不动"
+  }
 }

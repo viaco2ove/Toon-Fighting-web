@@ -84,6 +84,43 @@ async function testServer() {
     serverState.value = { cls: 'err', text: '连不上：' + (e && e.message || e) };
   }
 }
+
+// ---- 账号登录/注册（旧 l.3446-3491 平移：tab2 切换 + authAction 走本地代理） ----
+const authMode = ref('login'); // login | register
+const stUser = ref('');
+const stPass = ref('');
+const authMsg = ref({ cls: '', text: '' });
+function switchAuthMode(m) {
+  authMode.value = m;
+  stPass.value = '';
+}
+async function authAction(kind) {
+  const user = stUser.value.trim();
+  const pass = stPass.value;
+  if (!user || !pass) { authMsg.value = { cls: 'err', text: '请填写账号与密码' }; return; }
+  authMsg.value = { cls: '', text: kind === 'login' ? '登录中…' : '注册中…' };
+  try {
+    const r = await fetch('/api/conn/' + kind, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: user, password: pass }),
+    }).then((x) => x.json());
+    if (!r || !r.ok) {
+      authMsg.value = { cls: 'err', text: (kind === 'login' ? '登录失败：' : '注册失败：') + ((r && r.error) || '未知错误') };
+      return;
+    }
+    authMsg.value = { cls: 'ok', text: (kind === 'login' ? '登录成功：' : '注册成功：') + (r.user && r.user.name || user) };
+    stPass.value = '';
+    // 重新探测联动状态（conn.user 已变）
+    const { probeConn } = await import('../composables/useConn.js');
+    if (typeof probeConn === 'function') await probeConn();
+    else await testServer();
+  } catch (e) {
+    authMsg.value = { cls: 'err', text: '请求失败：' + String((e && e.message) || e) };
+  }
+}
+function logoutHint() {
+  authMsg.value = { cls: '', text: '要退出登录，请清除本站的 Cookie（浏览器设置 → 站点数据）。' };
+}
 </script>
 
 <template>
@@ -204,6 +241,23 @@ async function testServer() {
           <span>App:<span v-if="appVersion">&nbsp;v{{ appVersion }}</span></span>
           <span class="vsep">|</span>
           <span>Web:<span v-if="webVersion">&nbsp;v{{ webVersion }}</span></span>
+        </div>
+        <div class="pane-title" style="margin-top:18px">账号</div>
+        <div class="tab2" id="st-auth-tabs">
+          <button id="st-tab-login" :class="{ on: authMode === 'login' }" @click="switchAuthMode('login')">登录</button>
+          <button id="st-tab-register" :class="{ on: authMode === 'register' }" @click="switchAuthMode('register')">注册</button>
+        </div>
+        <div class="connbox">
+          <div class="connrow">
+            <input type="text" id="st-user" placeholder="账号（2–32 个字符）" autocomplete="username" v-model="stUser">
+            <input type="password" id="st-pass" placeholder="密码（6–64 个字符）" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" v-model="stPass">
+          </div>
+          <div class="connrow">
+            <button class="primary" id="st-login" @click="authAction('login')">登 录</button>
+            <button class="primary" id="st-register" @click="authAction('register')">注 册</button>
+            <button id="st-logout" @click="logoutHint">退出登录</button>
+          </div>
+          <div class="formmsg" :class="authMsg.cls" id="st-auth-msg">{{ authMsg.text }}</div>
         </div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           账号用于拉取你的故事会话与角色。密码只在本机提交给本页的本地代理，

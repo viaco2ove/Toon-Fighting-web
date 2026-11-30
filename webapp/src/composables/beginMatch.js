@@ -67,6 +67,13 @@ export async function beginMatch(p1List, p2List, aiVal) {
   applyPad();
   const toolsEl = document.getElementById('tools');
   if (toolsEl) toolsEl.classList.add('on');
+  // 开场键位提示（旧 l.7057-7064 口径：12s 后淡出，不长期压住引擎左上角）
+  const hudEl = document.getElementById('hud');
+  if (hudEl) {
+    hudEl.classList.add('on');
+    clearTimeout(beginMatch._hudT);
+    beginMatch._hudT = setTimeout(() => hudEl.classList.remove('on'), 12000);
+  }
 
   const { startEngine } = useEngine();
   const { run } = await startEngine(argv, {

@@ -1,15 +1,25 @@
 // 生成 AI 难度 overlay 补丁（不改引擎源码，只产出副本）
 //   patches/src__input.go  = 引擎 src/input.go 的副本，改两处：
-//     ① 方向键抖动：随 level 递减（原来完全不看 level）
+//     ① 方向键抖动：随 level 递增（原来完全不看 level）
 //     ② 按键频率  ：低难度大幅稀疏（原来只有 2 倍差）
 //   patches/src__char.go   = 引擎 src/char.go 的副本，改一处：
 //     ③ 作弊出招概率：随 level 拉开（原来 level1 1.5% → level8 11.1%）
+//
+// 路径来自 tools/ikemen-go-web/.env：
+//   ENGINE / source_dir = 引擎源码仓；replaced_with = 补丁输出目录
 const fs = require('fs');
 const path = require('path');
+const cfg = require('./env.cjs');
 
-const ENGINE = 'D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web';
-const OUT = path.join(__dirname, 'patches');
+const ENGINE = cfg.SOURCE_DIR;
+const OUT = cfg.PATCHES_DIR;
+if (!fs.existsSync(ENGINE)) {
+  console.error('✗ 引擎源码目录不存在：' + ENGINE + '（检查 .env 的 source_dir）');
+  process.exit(1);
+}
 fs.mkdirSync(OUT, { recursive: true });
+console.log('引擎源码：' + ENGINE);
+console.log('补丁输出：' + OUT);
 
 function patch(file, edits) {
   const src = path.join(ENGINE, 'src', file);
