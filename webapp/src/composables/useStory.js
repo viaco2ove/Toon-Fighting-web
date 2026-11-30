@@ -7,6 +7,13 @@ import { packCharPool } from './useSelectLogic.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** toonflow OSS 头像 → /api/role-avatar 代理（旧 l.1668 rolePortraitUrl 平移；?v=3 破缓存） */
+function roleAvatarSrc(avaPath) {
+  if (!avaPath) return null;
+  if (/^data:image/i.test(avaPath)) return avaPath;
+  return '/api/role-avatar/' + avaPath.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/') + '?v=3';
+}
+
 /** 资产集 roster.json 条目按名字索引 */
 export function packRosterByName() {
   const pack = usePackStore();
@@ -169,7 +176,9 @@ export function renderRosterEditor() {
     row.className = 'brow' + (c.roleType === 'player' ? ' hero' : '');
     const tf = document.createElement('div');
     tf.className = 'tf';
-    const avaSrc = c.avatarPath || '';
+    // toonflow 头像走 /api/role-avatar 代理（旧 l.1668 rolePortraitUrl 口径）——
+    // avatarPath 是 OSS 相对路径，直接 <img src> 打到本站 404，只剩首字占位
+    const avaSrc = roleAvatarSrc(c.avatarPath);
     tf.innerHTML = '<div class="ava">' + esc(c.name.slice(0, 1)) +
       (avaSrc ? '<img src="' + esc(avaSrc) + '" alt="" onerror="this.remove()">' : '') + '</div>';
     const meta = document.createElement('div');
@@ -208,7 +217,9 @@ export function renderRosterEditor() {
     const mava = document.createElement('div');
     mava.className = 'mava';
     mava.textContent = (c.charId || '?').slice(0, 1);
-    mava.innerHTML = '<span>' + (c.charId || '?').slice(0, 1) + '</span><img src="/api/portrait/' + encodeURIComponent(c.charId || '') + '" alt="" onerror="this.remove()">';
+    // MUGEN 头像带 ?pack=（资产集角色在包里，不带 pack 服务端回落兜底层可能找不到）
+    const pq = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
+    mava.innerHTML = '<span>' + (c.charId || '?').slice(0, 1) + '</span><img src="/api/portrait/' + encodeURIComponent(c.charId || '') + pq + '" alt="" onerror="this.remove()">';
     mg.appendChild(mava);
     row.appendChild(mg);
     root.appendChild(row);

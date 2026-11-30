@@ -78,7 +78,8 @@ export function installWatchdog() {
       engineGone('渲染上下文丢失');
     }, false);
   }
-  window.__tfEngineGone = engineGone; // 探针观测点（手动触发自愈链）
+  window.__tfEngineGoneFn = engineGone;   // 手动触发自愈链（探针/调试用）
+  window.__tfEngineGone = 0;              // 探针观测点：发生时间戳（beginMatch 的 engineGone 也会写）
 
   // ---- fps / 冻结看门狗（旧 l.7367-7400 口径原样） ----
   const fpsWin = [];

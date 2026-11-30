@@ -118,6 +118,23 @@ export const useAppStore = defineStore('app', {
       await pickSession(sid, { roster: false, keepOpen: true });
       this.storyView = 'rostering';
     },
+    /** 刷新后恢复上次选中的故事会话（旧 l.2499 restoreLastSession，boot 必跑）：
+     *  拉会话列表 → pickSession 选回同一个 session，主界面直接显示绑定好的角色，不弹面板 */
+    async restoreLastSession() {
+      const conn = useConnStore();
+      if (!conn.on) return;
+      const last = conn.loadLastSession();
+      if (!last || !last.sessionId) return;
+      if (conn.sessionId === last.sessionId) return;
+      if (!conn.sessions || !conn.sessions.length) {
+        const { fetchSessions } = await import('../composables/useConn.js');
+        const r = await fetchSessions();
+        if (!r.ok) return;
+      }
+      if (!(conn.sessions || []).some((s) => s.sessionId === last.sessionId)) return; // 会话已不存在
+      const { pickSession } = await import('../composables/useStory.js');
+      await pickSession(last.sessionId, { roster: false, keepOpen: true });
+    },
     /** 当前难度（选人屏下拉） */
     selDifficulty() {
       const el = document.getElementById('ai-sel');

@@ -93,6 +93,10 @@ export async function boot() {
     // ⑥ 联动探测（旧 l.7294 boot 必跑：主界面绿点/文案由 conn.on 响应式渲染）
     const { probeConn } = await import('./useConn.js');
     await probeConn();
+    // 恢复上次选中的故事会话（旧 l.7298：刷新不清空，主界面故事卡直接显示绑定）
+    if (app.screen === 'home') {
+      try { await app.restoreLastSession(); } catch (e) { console.warn('[boot] 会话恢复失败', e); }
+    }
     // 收起加载屏（旧 l.7288：bootEl.classList.add('done')）
     const bootEl = document.getElementById('boot');
     if (bootEl) bootEl.classList.add('done');

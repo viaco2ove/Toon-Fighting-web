@@ -59,9 +59,11 @@ export async function beginMatch(p1List, p2List, aiVal) {
   const { renderFacebar, showAIBadge } = await import('./battleLayer.js');
   const { renderSkills } = await import('./useMoves.js');
   const { applyPad, setPadEngineStarted } = await import('./usePadJoy.js');
+  const { setWatchdogEngineStarted } = await import('./useWatchdog.js');
   renderFacebar(battle.curP1, battle.curP2);
   showAIBadge(aiVal);
   setPadEngineStarted(true);
+  setWatchdogEngineStarted(true); // fps/冻结看门狗 + engineGone 自愈链的启动闸（迁移漏项）
   window.__tfEngineStarted = true;   // 技能条点击判据
   renderSkills();
   applyPad();

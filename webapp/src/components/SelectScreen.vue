@@ -439,7 +439,7 @@ const p2cap = computed(() => {
             <div v-for="i in sel.teamSize" :key="'s2-' + i" class="slot" :class="{ on: slotOn(2, i - 1) }"
               :data-side="2" :data-idx="i - 1" @click="act(2, i - 1)">
               <span v-if="slotEntry(2, i - 1)" class="od">{{ i }}</span>
-              <div class="th"><img v-if="slotEntry(2, i - 1)" :src="slotEntry(2, i - 1).ava || ''" alt=""><span v-else>?</span></div>
+              <div class="th"><img v-if="slotEntry(2, i - 1)" :src="avaChain(slotEntry(2, i - 1))[0] || ''" alt="" @error="faceErr(slotEntry(2, i - 1), $event)"><span v-else>?</span></div>
               <span class="lb">{{ slotEntry(2, i - 1) ? slotEntry(2, i - 1).r : 'P' + i + ' 空位' }}</span>
             </div>
           </div>
