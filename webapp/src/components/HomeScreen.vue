@@ -2,10 +2,12 @@
 // 主界面（旧 #home，l.1160-1199）：id 全保留，probe-home 零改动。
 // 文案数据接 packStore/connStore —— 探针读的是 DOM 文本，必须响应式回填。
 import { computed } from 'vue';
+import { useAppStore } from '../stores/app.js';
 import { usePackStore } from '../stores/pack.js';
 import { useConnStore } from '../stores/conn.js';
 
 const emit = defineEmits(['open-story', 'open-pack-pick', 'open-bind', 'mode', 'open-settings']);
+const app = useAppStore();
 const pack = usePackStore();
 const conn = useConnStore();
 
@@ -31,7 +33,7 @@ const connText = computed(() => conn.on
 </script>
 
 <template>
-  <div id="home" class="on">
+  <div id="home" :class="{ on: app.screen === 'home' }">
     <div class="stage">
       <div class="brand">
         <h1>TOON·<i>FIGHTING</i></h1>

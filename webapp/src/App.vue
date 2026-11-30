@@ -6,6 +6,7 @@
 import { onMounted } from 'vue';
 import { useAppStore } from './stores/app.js';
 import { boot as bootChain } from './composables/useBoot.js';
+import { installFloatingBtns } from './composables/useFloatingBtns.js';
 import HomeScreen from './components/HomeScreen.vue';
 import SelectScreen from './components/SelectScreen.vue';
 import SurvPickModal from './components/SurvPickModal.vue';
@@ -16,7 +17,25 @@ import BattleHud from './components/BattleHud.vue';
 import VirtualPad from './components/VirtualPad.vue';
 
 const app = useAppStore();
-onMounted(() => bootChain());
+onMounted(() => { bootChain(); installFloatingBtns(); });
+
+// 选人屏菜单/页签分发（旧 l.4229-4245：menu-home/story/bind/settings + topbar 页签）
+function onSelectMenu(what) {
+  if (what === 'practice' || what === 'versus') { app.toSelect(what); return; }
+  if (what === 'survival') { app.enterMode('survival'); return; }
+  if (what === 'home') { app.screen = 'home'; return; }
+  if (what === 'story') { app.openStory('list'); return; }
+  if (what === 'bind') { app.openStory('rostering'); return; }
+  if (what === 'settings') { app.screen = 'settings'; return; }
+  if (what === 'direct') {
+    // 直接开打：跳过选人用兜底编队（旧 menu-direct 口径）
+    import('./composables/beginMatch.js').then(({ beginMatch }) => {
+      app.screen = 'battle';
+      beginMatch(['Lin'], ['Hinako'], 0);
+    });
+    return;
+  }
+}
 </script>
 
 <template>
@@ -25,12 +44,15 @@ onMounted(() => bootChain());
     <div id="stage"><canvas id="ikemen-canvas" width="640" height="480" tabindex="0"></canvas></div>
     <HomeScreen @open-story="app.openStory('list')" @open-bind="app.openStory('rostering')"
       @open-settings="app.screen = 'settings'" @mode="app.enterMode" />
-    <SelectScreen />
+    <SelectScreen @menu="onSelectMenu" />
     <SurvPickModal />
     <PackPickModal :on="false" />
     <StoryScreen :on="app.screen === 'story'" @back="app.screen = 'home'" />
     <SettingsScreen :on="app.screen === 'settings'" @back="app.screen = 'home'" />
     <BattleHud />
     <VirtualPad />
+    <!-- 悬浮球双钮（旧 l.1388/1391）：横竖屏切换 + 手柄/技能键显隐（交互在 useFloatingBtns） -->
+    <button id="rotbtn" aria-label="切换横竖屏"><span class="gl">⇅</span><span class="tx">竖屏</span></button>
+    <button id="uitog" aria-label="显示或隐藏手柄与技能键"><span class="gl">🎮</span><span class="tx">手柄</span></button>
   </div>
 </template>

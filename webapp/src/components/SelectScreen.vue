@@ -2,20 +2,43 @@
 // SelectScreen：三栏街机选人屏（旧 #select l.1202-1318 + renderSelect l.4285-4569）
 // DOM id 全保留（probe-select/probe-surv-progress 零改动）；渲染走响应式，
 // 交互（pick/phase/随机/翻页）从旧 IIFE 原样平移进本组件。
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useAppStore } from '../stores/app.js';
 import { useSelectStore, PAGE_SIZE } from '../stores/select.js';
+import { usePackStore } from '../stores/pack.js';
 import { useSurvStore } from '../stores/surv.js';
 import { poolByKey, packCharPool, resolveSlots } from '../composables/useSelectLogic.js';
-import { survCfg, survEnemies } from '../composables/survival.js';
+import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.js';
 import { useSurvPickStore } from '../stores/survPick.js';
+import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
+import { padOn } from '../composables/usePadJoy.js';
 
 const app = useAppStore();
 const sel = useSelectStore();
 const surv = useSurvStore();
 const sp = useSurvPickStore();
 
-defineEmits(['menu', 'fight']);
+const emit = defineEmits(['menu', 'fight']);
+
+// ---- 顶部菜单/页签（旧 openSelect l.4175-4190 口径；@menu 由 App.vue 接收分发） ----
+const menuOpen = ref(false);
+function toggleMenu() { menuOpen.value = !menuOpen.value; }
+function onMenu(what) {
+  menuOpen.value = false;
+  if (what === 'practice' || what === 'versus' || what === 'survival') {
+    if (what === 'survival') { app.enterMode('survival'); return; }
+    app.toSelect(what);
+    return;
+  }
+  emit('menu', what); // home/story/bind/settings/direct 交给 App 分发
+}
+// 点下拉外任意处收起
+function onDocClick(e) {
+  const wrap = document.getElementById('menuwrap');
+  if (menuOpen.value && wrap && !wrap.contains(e.target)) menuOpen.value = false;
+}
+onMounted(() => document.addEventListener('click', onDocClick, true));
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true));
 
 // ---- 虚拟手柄的选人屏键位语义（usePadJoy 的 __tfPadSelPress 回调） ----
 // A=轻拳（确定） B/C=重拳（取消） START=开始流程（phase3 开打，其余阶段推进确认）
@@ -153,6 +176,28 @@ function onFight() {
   app.beginMatchFromSelect(rs);
 }
 
+// 重拳 B/C（旧 l.4666 原样平移）：phase>=2=取消确定回我方；否则取消最后一位出场角色
+function heavyPunch() {
+  if (sel.phase >= 2) {
+    sel.phase = 1; sel.activeSlot = 'p1-0'; sel.randSlots = []; sel.page = 0; sel.pageLock = false;
+    selToast('重拳：已取消确定，回到我方选人');
+    return;
+  }
+  const s = sel.sideNumOf;
+  const pre = s === 1 ? 'p1' : 'p2';
+  const arr = sel.slots[pre];
+  let last = -1;
+  for (let i = 0; i < sel.teamSize; i++) if (arr[i]) last = i;
+  if (last < 0) { selToast('已选人列表是空的，没有可取消的角色'); return; }
+  const who = arr[last];
+  arr[last] = null;
+  const ri = sel.randSlots.indexOf(s + ':' + last);
+  if (ri >= 0) sel.randSlots.splice(ri, 1);
+  sel.activeSlot = pre + '-' + last;
+  const we = poolByKey(who);
+  selToast('重拳：取消最后一位（' + (we ? we.r : '随机位') + '）');
+}
+
 // START 的选人屏语义 = 开始流程（旧 l.4692 selectStart）：
 // phase3 → 开打；否则推进确认（phase2 确定对方 / phase1 确定我方）
 function selectStart() {
@@ -198,6 +243,81 @@ function panelData(side) {
 const p1d = computed(() => panelData(1));
 const p2d = computed(() => panelData(2));
 
+// ---- 实体动画（旧 l.4387-4403 fillPanel 的 mug 段 + l.4337 slot 大图） ----
+// curKey/编队变化 → 三块 canvas 重新播放；无实体时藏 canvas 露出空位文案。
+// Vue 常驻渲染下命令式 DOM 写会被回滚，所以 canvas 显隐也交给响应式 v-show。
+const mugE = computed(() => poolByKey(curKey.value));
+function syncCanvas(canvasId, entry) {
+  const cv = document.getElementById(canvasId);
+  if (!cv) return;
+  if (!entry) { cv.style.display = 'none'; return; }
+  playAnim(entry.id, cv);
+  // 无动作帧 → loadAnim null → canvas 不会显示；此时露出静态链路（img 由模板控制）
+}
+watch(mugE, (e) => syncCanvas('muganim', e), { immediate: true });
+watch(() => poolByKey(sel.slots.p1[0]) || null, (e) => syncCanvas('p1anim', e), { immediate: true });
+watch(() => poolByKey(sel.slots.p2[0]) || null, (e) => syncCanvas('p2anim', e), { immediate: true });
+// slot 大图的静态回落：无动画帧时显示 img（旧 showEntity → loadAnim 兜底口径）
+watch(mugE, async (e) => {
+  const cv = document.getElementById('muganim');
+  const none = document.getElementById('mugnone');
+  if (!cv || !none) return;
+  if (!e) { none.style.display = ''; return; }
+  none.style.display = 'none';
+  const d = await loadAnim(e.id);
+  if (mugE.value !== e) return; // 期间又换了角色
+  if (!d) none.style.display = ''; // 没帧：回到「选一个角色查看引擎实体」占位
+}, { immediate: true });
+
+// ---- 选人卡头像三级链（旧 l.4094-4097 avaUrlFor + setImgChain 平移） ----
+// ava（会话 avatarPath）→ 原型 t_*.webp → MUGEN /api/portrait；onerror 退下一级
+const TF_SLUG = {
+  '林羽': 'linyu', '苏晚晴': 'suwanqing', '林悦': 'linyue', '老雷': 'laolei',
+  '裁判': 'caipan', '赵大川': 'zhaodachuan', '陈阿姨': 'chenayi', '江浩': 'jianghao',
+  '白术': 'baizhu', '甄选使': 'zhenxuanshi',
+};
+function tfAvatarUrl(name) {
+  return TF_SLUG[name]
+    ? 'md/curdesign/ai格斗设计/界面设计/prototype/assets/select/t_' + TF_SLUG[name] + '.webp' : null;
+}
+function mugPortraitUrl(charId) {
+  const pack = usePackStore();
+  const q = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
+  return '/api/portrait/' + encodeURIComponent(charId) + q;
+}
+// OSS 相对路径（/1/game/scene/<uuid>.webp）必须包 /api/role-avatar 代理——
+// 直接 <img src> 会打到本站 404（旧 l.1668 rolePortraitUrl 口径）；data: 原样
+function roleAvatarSrc(ava) {
+  if (!ava) return null;
+  if (/^data:image/i.test(ava)) return ava;
+  return '/api/role-avatar/' + ava.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/') + '?v=3';
+}
+function avaChain(e) {
+  return [roleAvatarSrc(e.ava), tfAvatarUrl(e.r), mugPortraitUrl(e.id)].filter(Boolean);
+}
+function figChain(e) {
+  // 实体形象：站立立绘 → MUGEN 头像（旧 l.4456 setImgChain(fi,[stand,face])）
+  const pack = usePackStore();
+  const q = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
+  return ['/api/pose/' + encodeURIComponent(e.id) + q, mugPortraitUrl(e.id)];
+}
+function faceErr(e, ev) {
+  const chain = avaChain(e);
+  const img = ev.target;
+  const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
+  const next = cur + 1;
+  if (next < chain.length) { img.dataset.ci = String(next); img.src = chain[next]; }
+  else img.style.display = 'none'; // 全挂：隐藏不破图（界面永不出现红叉）
+}
+function figErr(e, ev) {
+  const chain = figChain(e);
+  const img = ev.target;
+  const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
+  const next = cur + 1;
+  if (next < chain.length) { img.dataset.ci = String(next); img.src = chain[next]; }
+  else img.style.display = 'none';
+}
+
 // ---- 名字条（旧 bar()） ----
 function barOf(side) {
   if (survival.value && side === 2) {
@@ -230,24 +350,24 @@ const p2cap = computed(() => {
     <div class="arcade">
       <h1 id="sel-title">TOON·FIGHTING</h1>
       <div id="menuwrap">
-        <button class="menubtn" id="btn-selmenu">≡ 菜 单</button>
-        <div class="menudd" id="selmenudd">
-          <button id="menu-home" @click="$emit('menu', 'home')">🏠 回主界面</button>
-          <button id="menu-story" @click="$emit('menu', 'story')">📖 切换故事</button>
-          <button id="menu-bind" @click="$emit('menu', 'bind')">🔗 角色实体绑定</button>
-          <button id="menu-direct" @click="$emit('menu', 'direct')">⚔ 直接开打</button>
-          <button id="menu-settings" @click="$emit('menu', 'settings')">⚙ 系统设置</button>
+        <button class="menubtn" id="btn-selmenu" @click.stop="toggleMenu">≡ 菜 单</button>
+        <div class="menudd" id="selmenudd" :class="{ open: menuOpen }">
+          <button id="menu-home" @click="onMenu('home')">🏠 回主界面</button>
+          <button id="menu-story" @click="onMenu('story')">📖 切换故事</button>
+          <button id="menu-bind" @click="onMenu('bind')">🔗 角色实体绑定</button>
+          <button id="menu-direct" @click="onMenu('direct')">⚔ 直接开打</button>
+          <button id="menu-settings" @click="onMenu('settings')">⚙ 系统设置</button>
         </div>
       </div>
       <div class="topbar">
-        <button class="tb" data-m="practice" @click="$emit('menu', 'practice')">练 习</button>
-        <button class="tb" data-m="versus" @click="$emit('menu', 'versus')">对 战</button>
-        <button class="tb" data-m="survival" @click="$emit('menu', 'survival')">生 存</button>
+        <button class="tb" :class="{ on: sel.mode === 'practice' }" data-m="practice" @click="onMenu('practice')">练 习</button>
+        <button class="tb" :class="{ on: sel.mode === 'versus' }" data-m="versus" @click="onMenu('versus')">对 战</button>
+        <button class="tb" :class="{ on: sel.mode === 'survival' }" data-m="survival" @click="onMenu('survival')">生 存</button>
         <span class="cnt" id="teamsz">人数
-          <button class="chip" data-n="1" @click="sel.reset(sel.mode, 1)">1 人</button>
-          <button class="chip" data-n="3" @click="sel.reset(sel.mode, 3)">3 人</button>
+          <button class="chip" :class="{ on: sel.teamSize === 1 }" data-n="1" @click="sel.reset(sel.mode, 1)">1 人</button>
+          <button class="chip" :class="{ on: sel.teamSize === 3 }" data-n="3" @click="sel.reset(sel.mode, 3)">3 人</button>
         </span>
-        <button class="padtog on" id="padtog">🎮 手柄</button>
+        <button class="padtog" id="padtog" :class="{ on: padOn }">🎮 手柄</button>
       </div>
       <div class="stage">
         <aside class="panel p1" id="panelp1" :class="{ locked: sel.locked(1), active: !sel.locked(1), idle: sel.locked(1) }">
@@ -257,7 +377,7 @@ const p2cap = computed(() => {
             <div v-for="i in sel.teamSize" :key="'s1-' + i" class="slot" :class="{ on: slotOn(1, i - 1) }"
               :data-side="1" :data-idx="i - 1" @click="act(1, i - 1)">
               <span v-if="slotEntry(1, i - 1)" class="od">{{ i }}</span>
-              <div class="th"><img v-if="slotEntry(1, i - 1)" :src="slotEntry(1, i - 1).ava || ''" alt=""><span v-else>?</span></div>
+              <div class="th"><img v-if="slotEntry(1, i - 1)" :src="avaChain(slotEntry(1, i - 1))[0] || ''" alt="" @error="faceErr(slotEntry(1, i - 1), $event)"><span v-else>?</span></div>
               <span class="lb">{{ slotEntry(1, i - 1) ? slotEntry(1, i - 1).r : 'P' + i + ' 空位' }}</span>
             </div>
           </div>
@@ -302,8 +422,9 @@ const p2cap = computed(() => {
           <div class="rozlist" id="kgrid">
             <button v-for="e in pageItems" :key="e.key" class="k" :class="{ sel: curKey === e.key }" :data-r="e.key" @click="pick(e.key)">
               <span v-if="sel.slots.p1.indexOf(e.key) >= 0" class="ord">{{ sel.slots.p1.indexOf(e.key) + 1 }}</span>
-              <img class="face" :src="e.ava || ''" alt="">
-              <div class="fig"><img :src="e.ava || ''" alt=""></div>
+              <!-- 头像三级链（旧 l.4094-4097）：会话 avatarPath → 原型 t_*.webp → MUGEN /api/portrait -->
+              <img class="face" :class="{ ava: !!avaChain(e).length }" :src="avaChain(e)[0] || ''" alt="" @error="faceErr(e, $event)">
+              <div class="fig"><img :src="figChain(e)[0] || ''" alt="" @error="figErr(e, $event)"></div>
               <span class="nm">{{ e.r }}</span>
               <span class="sub"><em>{{ e.id }}</em></span>
               <span v-if="e.job" class="jobline">{{ e.job }}</span>
@@ -346,7 +467,7 @@ const p2cap = computed(() => {
       <div class="foot">
         <div class="namebar" id="bar1" v-html="bar1"></div>
         <div class="namebar" id="bar2" v-html="bar2"></div>
-        <div class="diff" id="difficulty"><b>难度</b>
+        <div class="diff" id="difficulty" v-show="!survival"><b>难度</b>
           <select id="ai-sel">
             <option value="1">简单</option>
             <option value="3" selected>一般</option>

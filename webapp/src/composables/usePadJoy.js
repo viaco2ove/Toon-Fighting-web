@@ -1,6 +1,8 @@
 // 虚拟手柄注入组合式函数（旧 index.html l.3652-3783 原样平移）：
 // 摇杆八方向（对角双键）+ 六键 data-act 注入，走 settings.keys.p1 反查 + KeyboardEvent
+import { ref } from 'vue';
 import { useSettingsStore } from '../stores/settings.js';
+import { useAppStore } from '../stores/app.js';
 import { CODE2INI } from './settingsLabels.js';
 import { setEngineStarted } from './useCombatBridge.js';
 
@@ -24,6 +26,14 @@ function padVisible() {
 let engineStartedFlag = false;
 export function setPadEngineStarted(v) { engineStartedFlag = v; setEngineStarted(v); }
 let selPadOn = true;
+/** padtog 按钮高亮（响应式，SelectScreen 模板 :class 用——命令式 classList 会被 Vue 回滚） */
+export const padOn = ref(selPadOn);
+/** uitog 悬浮球在选人屏的翻转入口（旧 l.4840 口径：切选人屏手柄显隐） */
+export function toggleSelPad() {
+  selPadOn = !selPadOn;
+  padOn.value = selPadOn;
+  applyPad();
+}
 
 /** 注入总入口（原生档走 /api/engine/key，wasm 合成 KeyboardEvent） */
 export function injectKey(type, code) {
@@ -44,8 +54,10 @@ export function applyPad() {
   if (!padEl) return;
   const selEl = document.getElementById('select');
   const selOn = !engineStartedFlag && selEl && selEl.classList.contains('on');
-  const outside = document.getElementById('home').classList.contains('on')
-    || document.getElementById('story').classList.contains('on');
+  const homeEl = document.getElementById('home');
+  const storyEl = document.getElementById('story');
+  const outside = (homeEl && homeEl.classList.contains('on'))
+    || (storyEl && storyEl.classList.contains('on'));
   const inBattle = engineStartedFlag && !outside;
   padEl.classList.toggle('selmode', selOn);
   padEl.classList.toggle('on', selOn ? selPadOn : (inBattle && padVisible() && st.battle.padui));
@@ -59,6 +71,27 @@ export function installPad() {
   const selEl = document.getElementById('select');
   const st = useSettingsStore();
   if (!padEl) return;
+
+  // 显隐响应式驱动（迁移漏项 2026-11-30 实锤）：旧版每次 openSelect/startEngine
+  // 都手动调 applyPad()；Vue 版屏幕切换走 store，这里 watch screen 兜住所有路径
+  // （选人屏/战斗/回主界面），不再依赖调用方记得调。
+  const app = useAppStore();
+  let lastScreen = '';
+  setInterval(() => {
+    if (app.screen !== lastScreen) { lastScreen = app.screen; applyPad(); }
+  }, 200);
+  window.__tfApplyPad = applyPad; // 探针/外部观测点
+
+  // 选人屏「🎮 手柄」开关（旧 l.4724-4730：selPadOn 翻转 + 按钮高亮）
+  // 高亮走 padOn ref（响应式）——命令式 classList 会被 Vue 重渲染回滚
+  const padtogEl = document.getElementById('padtog');
+  if (padtogEl) {
+    padtogEl.addEventListener('click', () => {
+      selPadOn = !selPadOn;
+      padOn.value = selPadOn;
+      applyPad();
+    });
+  }
 
   function padDispatch(btn, type) {
     const tok = st.keys.p1[btn.dataset.act];
