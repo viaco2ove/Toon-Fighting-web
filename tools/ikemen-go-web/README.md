@@ -176,16 +176,22 @@ overlay 补丁改为：
 ### 3.5 推荐的定制形态
 
 **形态 A —— 外部补丁（最小侵入）**
-只替换一个文件、只改一个函数。例如把 AI 难度曲线拉开：
-```go
-// patches/src__input.go = 引擎 src/input.go 的副本，只改这一行
-chance, time = int32((-11.25*level+165)*7), 30
-//              ↓ 改成按 level 指数拉开
-chance, time = int32(float32(3600)/float32(1+level*level)*7), 30
-```
+只替换一个文件、只改一处。例如把 AI 难度曲线拉开（`patches/src__input.go` = 引擎 `src/input.go` 的副本）：
+
+    // 引擎原版
+    chance, time = int32((-11.25*level+165)*7), 30
+    // ↓ overlay 补丁：低难度更稀疏，level8 不变
+    chance, time = int32((165.0-11.25*float64(level))*(1.0+0.35*float64(8.0-float64(level)))*7), 30
+
+⚠️ `level` 是 float32，算式里要用 `float64(level)` 显式转换，否则编译报
+`mismatched types float32 and float64`。
+
 **形态 B —— 注入新文件（能力扩展）**
-新增 `src/zz_custom.go`，在 `init()` 里注册钩子或改引擎的全局状态，
-再配合替换一两个小文件把钩子接进流程。
+新增 `src/zz_custom.go`（overlay 的 Replace key 可以是不存在的路径），
+在 `init()` 里注册钩子或改引擎全局状态，再配合替换一两个小文件把钩子接进流程。
+
+⚠️ 新增文件的符号**必须被引用**（否则 linker 剔除 → 产物与基线完全相同，
+你会误判 overlay 没生效）。最省事的做法是留一个 `var _ = yourFunc`。
 
 **形态 C —— 混合**：新增文件承载大部分逻辑，只替换极小的调用点把它接进引擎。
 

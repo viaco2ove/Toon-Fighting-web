@@ -1136,3 +1136,6 @@
   #cover .t{font-size:20px;font-weight:900;letter-spacing:.08em}
   #cover .d{font-size:13px;color:var(--dim)}
   #cover .k{font-size:12px;color:#5d687a;margin-top:6px}
+/* 设置面板版本行（对齐 Toonflow-game-web .settings-version-row 口径） */
+.tf-version-row{display:flex;align-items:center;gap:10px;color:#8a9ab5;font-size:13px;font-weight:600;padding:6px 4px}
+.tf-version-row .vsep{color:#3a4356}

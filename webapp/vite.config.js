@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
-import pkg from './package.json';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -8,12 +7,11 @@ import path from 'node:path';
 //   - base './'：构建产物用相对路径引用，APK file:// 与 serve.cjs 两种宿主都能走
 //   - 引擎资产（ikemen.wasm / ikemen-fs / assets/ui）不走打包，仍在仓库根由 serve.cjs / vfs.js 直出
 export default defineConfig(({ mode }) => {
-  // 版本号（对齐 Toonflow-game-web 口径）：VITE_APP_VERSION 优先取 .env，缺省用 package.json
-  // vite 的 env 目录=webapp/（root），仓库根 .env 用 envDir 指过去
+  // 版本号（对齐 Toonflow-game-web 口径）：VITE_APP_VERSION 优先取仓库根 .env，
+  // 缺省用**仓库根** package.json 的 version（不是 webapp/ 的）
   const env = loadEnv(mode, path.join(__dirname, '..'), 'VITE_APP_VERSION');
-  let appVersion = env.VITE_APP_VERSION || pkg.version;
-  // .env 里 VITE_APP_VERSION 被注释/留空时 loadEnv 给空串 → 落回包版本
-  if (!appVersion) appVersion = pkg.version;
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const appVersion = env.VITE_APP_VERSION || rootPkg.version || '2.0.0';
   return {
     root: __dirname,
     base: './',
