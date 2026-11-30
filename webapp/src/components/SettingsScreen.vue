@@ -1,18 +1,27 @@
 <script setup>
 // SettingsScreen：系统设置 6 页签（旧 #settings l.1393-1564 + 接线 l.3229-3405）
 // 键位捕获/性能档/音量走 settingsStore（响应式）；id 全保留（probe-story-settings 零改动）
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useSettingsStore, PERF_PRESETS, RES_CHOICES, KEY_ACTIONS } from '../stores/settings.js';
+import { useConnStore } from '../stores/conn.js';
 import { CODE2INI, tokenLabel } from '../composables/settingsLabels.js';
 
 defineProps({ on: Boolean });
 defineEmits(['back']);
 
 const st = useSettingsStore();
+const conn = useConnStore();
 const tab = ref('keys');
 const capturing = ref(null); // {player, act}
 const serverUrl = ref('');
 const serverState = ref({ cls: 'idle', text: '未测试' });
+
+// 版本号（对齐 Toonflow-game-web/SceneSettings.vue 口径）：
+//   Web = vite define 从 package.json/.env 内联（VITE_APP_VERSION）
+//   App = 运行时从后端取（本项目 /api/conn/status 的 backendVersion，
+//         probeConn 已填 conn store——不另发请求，后端离线时留空）
+const webVersion = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_APP_VERSION) || '';
+const appVersion = computed(() => (conn.on && conn.backendVersion ? conn.backendVersion : ''));
 
 const tabs = [
   ['keys', '键位配置'], ['perf', '性能配置'], ['personal', '个性化配置'],
@@ -190,6 +199,11 @@ async function testServer() {
             <button id="st-server-test" @click="testServer">测试连接</button>
           </div>
           <div><span class="connstate" :class="serverState.cls" id="st-server-state">{{ serverState.text }}</span></div>
+        </div>
+        <div class="setting-line tf-version-row" id="st-version">
+          <span>App:<span v-if="appVersion">&nbsp;v{{ appVersion }}</span></span>
+          <span class="vsep">|</span>
+          <span>Web:<span v-if="webVersion">&nbsp;v{{ webVersion }}</span></span>
         </div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           账号用于拉取你的故事会话与角色。密码只在本机提交给本页的本地代理，

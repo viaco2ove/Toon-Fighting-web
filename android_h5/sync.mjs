@@ -56,7 +56,15 @@ copy(path.join(root, 'ikemen-fs'), path.join(www, 'ikemen-fs'));
 // Vue dist/ 构建产物：存在则拷进 www/dist/（APK 内 dist 优先路由同 serve.cjs 口径）
 if (hasDist) {
   copy(distDir, path.join(www, 'dist'));
-  console.log('[dist] Vue 构建产物已同步 → www/dist/');
+  // APK 入口跳转 stub：Vue 版功能追平后默认走 dist/index.html（回退=删掉这段 stub 重跑 sync）。
+  // 客户端 location.replace 而不是 server.url —— Capacitor 的 server.url 指向
+  // https://localhost/dist/... 真机实测 ERR_CONNECTION_REFUSED（2026-11-30）。
+  fs.writeFileSync(path.join(www, 'index.html'),
+    '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">' +
+    '<title>TOON·FIGHTING</title>' +
+    '<script>location.replace("./dist/index.html" + location.hash);</script>' +
+    '</head><body></body></html>');
+  console.log('[dist] Vue 构建产物已同步 → www/dist/，APK 入口已指向 dist/index.html');
 }
 
 console.log(`sync 完成: ${n} 个文件, ${(bytes / 1048576).toFixed(1)} MB → www/`);

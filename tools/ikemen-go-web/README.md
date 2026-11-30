@@ -1,0 +1,211 @@
+# Ikemen GO web 引擎 —— 版本记录与定制指南
+
+本目录是**引擎定制的工作台**：记录当前线上引擎的版本坐标、注意事项，以及
+「不改引擎源码」实现个性化（Go `-overlay`）的完整方案。
+
+---
+
+## 一、当前引擎版本坐标
+
+| 项 | 值 |
+|---|---|
+| 引擎源码仓 | `../Toon-WebMUGEN-2.0/ikemen-go-web`（本项目同级） |
+| 源码 module | `github.com/ikemen-engine/Ikemen-GO`（go.mod: `go 1.20`） |
+| git commit | `47eafed`（**root commit**，唯一提交） |
+| commit 标题 | `Sync to the web engine of Mugen Studio 2.4: spectating and winner-stays lobbies` |
+| commit 日期 | 2026-11-14 21:06:49 -0800（＝本地 11-15 13:06） |
+| 源码同步内容 | **观战（spectating）** + **胜者留场（winner-stays）房间**；`src/netplay.go` +1683 行、`netplay_js.go` +409、`netplay_desktop.go` +160；新增 `third_party/mewkiz-pkg/*`；新增 `tools/build-engine.sh`（构建戳记脚本就是这次加的） |
+| 编译产物 | `<引擎仓>/bin/ikemen-v2.wasm`（24,579,579 字节） |
+| 产物 sha256 | `dfe38b0d3e4248e87d42b2b09372fe31101717a603b2dab55bf10d94ad9` |
+| 源码树 sha256 | `78b457d01478b898e42d189a7ba4c5864e05ac223feb292713163a70036828c4` |
+| Go 版本 | go1.23.4 windows/amd64（装在 `D:\Go`，GOPATH=`D:\go-workspace`） |
+| 编译命令 | `GOEXPERIMENT=arenas GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -trimpath -buildvcs=false -o bin/ikemen-v2.wasm ./src` |
+
+### 线上 `ikemen.wasm`（项目根，APK 用的那个）
+
+| 项 | 值 |
+|---|---|
+| 构建时间 | **2026-11-14 09:01**（比上面那个 commit 早约 28 小时） |
+| 大小 / sha256 | 25,250,696 字节 / `04d95d2652bbc0b3e4a659b5948353f011768cb46f8c89a01813999ed825e1e2` |
+
+> ⚠️ **线上 wasm 与当前源码树不是同一份**（commit 比它晚 28 小时）。
+> 也就是说：线上跑的是 **2.4 同步之前**的引擎，源码树是 **2.4 之后**的。
+> 新编产物反而**更小 670KB**。替换线上 wasm = 同时升级引擎版本，
+> 必须验证联机（观战/大厅/胜者留场）没回归。
+
+---
+
+## 二、注意事项（踩过的坑）
+
+1. **`GOEXPERIMENT=arenas` 限 Go 1.23.x**
+   Go 1.24 起 arenas 实验默认开启、**1.25 已移除该实验** → 旧构建脚本配新 Go 会报未知实验。
+   `GOEXPERIMENT=arenas` 在 1.23 上仍然有效，是「arenas 可用 + 生态稳定」的交集。
+
+2. **`-buildvcs=false` 不能省**
+   Go 默认把 git revision 与 dirty 标志嵌进二进制 → 同一份源码能编出不同产物，
+   「线上引擎是不是这棵树编的」永远答不上。戳记文件就是为回答这个问题存在的。
+
+3. **`-trimpath` 别去掉** —— 去掉本机绝对路径，产物可复现。
+
+4. **Git Bash 里的 Windows 路径**
+   `export PATH="D:/Go/bin:$PATH"` 在 Git Bash 下**找不到 go**（`D:/Go/bin/go` 不是可执行路径）。
+   要用 `cygpath -u` 转成 `/d/Go` 再拼。
+
+5. **wasm 编译不需要 MSYS2/pacman**（那是编原生 exe 的依赖，见 `ikemen_go_build` 技能）。
+
+6. **`ikemen-fs` 全量进 APK**（`android_h5/sync.mjs` 整目录复制），
+   所以改 `ikemen-fs/file/external/script/*.lua` 也要重编 APK 才在手机上生效。
+   `ikemen.wasm` 本身在 `rootFiles` 里，同样要重编。
+
+7. **`.ps1` 文件必须纯 ASCII**
+   Windows PowerShell 5 读 UTF-8 无 BOM 会按 ANSI 解析，中文注释会导致语法错误。
+
+8. **源码树有一个未提交的本地改动**（`src/netplay_desktop.go`）：
+   ```diff
+   -lnLocal := nc.ln
+   +	// nc.ln 为兼容 wasm 声明成 io.Closer，这里必须用上面已断言的 TCPListener
+   +	lnLocal := tcpLn
+   ```
+   这是上游源码在**桌面端原生编译**下的类型 bug 修正；**wasm 目标不走这条路径**，
+   留着它是为了 `ikemen_go_build` 技能编原生 exe 时能过。
+
+---
+
+## 三、个性化引擎：`-overlay` 方案（不改源码）
+
+### 3.1 为什么用 overlay
+
+直接改 `<引擎仓>/src/*.go` 的代价：
+- 源码树变脏 → 上游同步时冲突、diff 噪声
+- 事后无法分辨「哪些改动是我的、哪些是上游的」
+- 想回退只能靠 git stash
+
+Go 的 **`-overlay`** 在**构建期**替换/新增源文件，磁盘上的引擎源码一个字都不动：
+
+```
+go build -overlay overlay.json ...
+```
+
+`overlay.json` 是 Go 标准格式：
+```json
+{ "Replace": {
+    "D:/.../ikemen-go-web/src/char.go":      "D:/.../patches/src__char.go",
+    "D:/.../ikemen-go-web/src/zz_custom.go":  "D:/.../patches/src__zz_custom.go"
+} }
+```
+
+**key 可以是引擎仓里不存在的路径** → 等于往 package 里**注入新文件**。
+这是「像 jar 包一样引入扩展」的最接近形态：**引擎源码零改动，定制以补丁文件形式外挂**。
+
+### 3.2 已验证的能力（2026-11-30 实测）
+
+| 能力 | 验证方式 | 结果 |
+|---|---|---|
+| 替换现有文件 | overlay 替换 `src/char.go` 为打桩副本 | ✅ 编译通过，产物与基线**字节不同** |
+| 新增文件进 package | overlay 注入 `src/zz_overlay_probe.go`（`package main` + 符号被引用） | ✅ 编译通过，产物**字节不同**（真进包了） |
+| 源码树零改动 | 编译后 `git status` 仍只有那一个已知脏文件 | ✅ |
+
+⚠️ **新增文件的符号必须被引用**，否则被 linker 剔除 → 产物与基线完全相同，
+你会误以为 overlay 没生效（用 `cmp` 对比 sha256 才能发现）。
+
+### 3.3 用法
+
+```bash
+cd tools/ikemen-go-web
+
+# 1) 放补丁：patches/ 下的文件名 = 引擎内相对路径（目录分隔符写成 __）
+#    例：patches/src__char.go       → 引擎仓 src/char.go（替换）
+#        patches/src__zz_custom.go  → 引擎仓 src/zz_custom.go（新增）
+#    新增文件必须 package main，且其符号被引擎用到（或用 init() 注册钩子）
+
+# 2) 编译（overlay 自动组装）
+node overlay-build.mjs
+
+# 3) 编译并覆盖项目根 ikemen.wasm（自动备份）
+node overlay-build.mjs --deploy
+
+# 4) 重编 APK（wasm 在 APK 里，漏这步手机上还是旧引擎）
+node ../../.zcode/skills/h5-app-install/deploy.mjs
+```
+
+`overlay-build.mjs` 会自动：
+- 把 `patches/` 映射成 overlay.json（`__` → 路径分隔符）
+- 用正确环境编译（GOOS/GOARCH/CGO/EXPERIMENT/GOFLAGS/GOPROXY）
+- 写**戳记**（`bin/ikemen-v2.wasm.build.txt`：engine sha256 + 源码逐文件哈希 + overlay 文件清单 + 构建命令 + go 版本）
+- `--deploy` 时备份并覆盖项目根 `ikemen.wasm`
+
+### 3.4 与「直接改源码」的取舍
+
+| | 直接改源码 | overlay（推荐） |
+|---|---|---|
+| 引擎仓是否变脏 | 是 | **否** |
+| 上游同步 | 会冲突 | 无冲突（重新生成 overlay 即可） |
+| 改动可追溯 | 混在源码 diff 里 | 独立 `patches/` 目录，一眼看出定制点 |
+| 回退 | git checkout | 删掉 patch / 删 overlay.json |
+| 新增能力 | 直接加函数 | **新增文件注入 package**（同 package 内可直接调用引擎私有符号） |
+| 限制 | 无 | overlay 的 Replace 是**整文件**替换（改一个函数要复制整份文件）；cgo 文件有额外限制（wasm 目标 CGO_ENABLED=0，不涉及） |
+
+### 3.4.1 现成补丁：AI 难度曲线（patches/src__input.go）
+
+当前 `patches/` 里放着一个**已验证可用**的定制：把引擎的 AI 按键频率按难度拉开。
+
+引擎原版（`src/input.go:1948`）：
+
+    chance, time = int32((-11.25*level+165)*7), 30
+
+→ level1=1076 帧（17.9s）、level8=525 帧（8.8s），**只有 2 倍差**，所以「简单(1)也很难」。
+
+overlay 补丁改为：
+
+    chance, time = int32((165.0-11.25*float64(level))*(1.0+0.35*float64(8.0-float64(level)))*7), 30
+
+| level | 原 chance | 新 chance | 按键间隔 |
+|---|---|---|---|
+| 1 | 1076 | 3713 | 17.9s → **61.9s** |
+| 3 | 919 | 2527 | 15.3s → 42.1s |
+| 5 | 761 | 1561 | 12.7s → 26.0s |
+| 8 | 525 | 525 | 8.8s（不变） |
+
+⚠️ 这只是**按键频率**。引擎还有两处与难度相关但不受此补丁影响：
+
+- **方向键抖动固定**（`chance, time = 15, 60`）→ 低难度 AI 照样左右乱晃
+- **作弊出招**（`src/char.go:13391`，概率 `RandF32(0, aiLevel/2+32) > 32`）→ level1 仍有 50% 概率直接放招
+
+→ 要让「简单」名副其实，这两处也要 overlay（在 `patches/` 里加对应副本即可）。
+
+### 3.5 推荐的定制形态
+
+**形态 A —— 外部补丁（最小侵入）**
+只替换一个文件、只改一个函数。例如把 AI 难度曲线拉开：
+```go
+// patches/src__input.go = 引擎 src/input.go 的副本，只改这一行
+chance, time = int32((-11.25*level+165)*7), 30
+//              ↓ 改成按 level 指数拉开
+chance, time = int32(float32(3600)/float32(1+level*level)*7), 30
+```
+**形态 B —— 注入新文件（能力扩展）**
+新增 `src/zz_custom.go`，在 `init()` 里注册钩子或改引擎的全局状态，
+再配合替换一两个小文件把钩子接进流程。
+
+**形态 C —— 混合**：新增文件承载大部分逻辑，只替换极小的调用点把它接进引擎。
+
+---
+
+## 四、验证清单（换引擎后必查）
+
+- [ ] `node overlay-build.mjs` 编译成功、无警告
+- [ ] 产物 sha256 与戳记里的一致
+- [ ] `cmp` 基线产物 vs overlay 产物：**必须不同**（否则 overlay 没生效）
+- [ ] 引擎仓 `git status` 只有那一个已知脏文件（没被 overlay 弄脏）
+- [ ] PC 端实机：`node serve.cjs 8105` → 探针起对局截图，确认角色/血条/特效正常
+- [ ] 联机相关（2.4 新特性）：观战、胜者留场房间
+- [ ] 部署 APK 后手机实机再验一遍（wasm 在 APK 里，漏 `cap sync` 就是旧引擎）
+- [ ] 保留 `ikemen.wasm.bak-*` 以便一键回退
+
+---
+
+## 五、相关技能
+
+- `.zcode/skills/build-engine-wasm/` —— 装 Go + 编译 wasm 的完整流程（本目录方案的底层）
+- `.zcode/skills/ikemen_go_build/` —— 编**原生 exe**（`Ikemen_GO.exe`，给 `serve.cjs --go` 档用，走 MSYS2）
+- `.zcode/skills/h5-app-install/` —— 编译 APK 并装手机（wasm 换新后必跑）

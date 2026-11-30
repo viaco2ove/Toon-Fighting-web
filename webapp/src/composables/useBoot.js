@@ -85,6 +85,10 @@ export async function boot() {
     // ⑤ 探针观测点（回归探针依赖，口径同旧版；boot 主链在这挂，appStore.boot 已废弃）
     window.__tfPackDir = () => pack.curDir;
     window.__tfConn = useConnStore();
+
+    // ⑥ 联动探测（旧 l.7294 boot 必跑：主界面绿点/文案由 conn.on 响应式渲染）
+    const { probeConn } = await import('./useConn.js');
+    await probeConn();
     // 收起加载屏（旧 l.7288：bootEl.classList.add('done')）
     const bootEl = document.getElementById('boot');
     if (bootEl) bootEl.classList.add('done');

@@ -11,9 +11,9 @@ defineEmits(['back']);
 const app = useAppStore();
 const conn = useConnStore();
 
-const view = ref('list');           // list | rostering
-const status = ref('检测联动服务…');
-const statusCls = ref('hint');
+const view = ref('list'); // list | rostering           
+// 状态行走 conn.statusText（openStory/probeConn 写 store）——组件不持有独立状态
+
 const sessions = computed(() => conn.sessions || []);
 const rostering = computed(() => view.value === 'rostering');
 
@@ -43,7 +43,7 @@ defineExpose({ open });
         <a id="sr-back" :style="{ display: rostering ? '' : 'none' }" @click="view = 'list'">← 返回主界面</a>
         <h1 id="story-title-el">{{ rostering ? '角色实体绑定' : '选择故事' }}</h1>
       </div>
-      <div class="hint" id="story-status" :style="{ display: rostering ? 'none' : '' }">{{ status }}</div>
+      <div class="hint" id="story-status" :style="{ display: rostering ? 'none' : '' }">{{ conn.statusText }}</div>
       <div class="sesslist" id="sesslist" :style="{ display: rostering ? 'none' : '' }">
         <button v-for="s in sessions" :key="s.sessionId" class="sess" :class="{ on: conn.sessionId === s.sessionId }">
           <div class="ic">📖</div>
