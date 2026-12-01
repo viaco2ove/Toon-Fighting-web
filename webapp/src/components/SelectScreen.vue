@@ -7,6 +7,7 @@ import { useAppStore } from '../stores/app.js';
 import { useSelectStore, PAGE_SIZE } from '../stores/select.js';
 import { usePackStore } from '../stores/pack.js';
 import { useSurvStore } from '../stores/surv.js';
+import { useSettingsStore } from '../stores/settings.js';
 import { poolByKey, packCharPool, resolveSlots } from '../composables/useSelectLogic.js';
 import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.js';
 import * as survProg from '../composables/survivalProgress.js';
@@ -16,6 +17,7 @@ import { padOn } from '../composables/usePadJoy.js';
 
 const app = useAppStore();
 const sel = useSelectStore();
+const st = useSettingsStore();
 const surv = useSurvStore();
 const sp = useSurvPickStore();
 
@@ -479,11 +481,12 @@ watch(survBarText, () => {
         <div class="namebar" id="bar1" v-html="bar1"></div>
         <div class="namebar" id="bar2" v-html="bar2"></div>
         <div class="diff" id="difficulty" v-show="!survival"><b>难度</b>
-          <select id="ai-sel">
-            <option value="1">简单</option>
-            <option value="3" selected>一般</option>
-            <option value="6">困难</option>
-            <option value="8">地狱</option>
+          <select id="ai-sel" :value="String(st.battle.difficulty)"
+            @change="st.battle.difficulty = Number($event.target.value); st.save()">
+            <option value="1">简单(1)</option>
+            <option value="3">一般(3)</option>
+            <option value="6">困难(6)</option>
+            <option value="8">地狱(8)</option>
           </select>
         </div>
         <button id="btn-fight" :disabled="sel.phase !== 3" @click="onFight">{{ sel.phase === 3 ? '开 始' : '待 确 定' }}</button>

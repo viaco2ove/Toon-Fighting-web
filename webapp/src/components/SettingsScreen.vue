@@ -217,10 +217,10 @@ function logoutHint() {
         <div class="setting-line"><label>游戏难度</label><span class="hint">AI 对手强度 · 选人屏可单局临时改</span>
           <select id="st-difficulty" :value="String(st.battle.difficulty)"
             @change="st.battle.difficulty = Number($event.target.value); st.save()">
-            <option value="1">简单</option>
-            <option value="3">一般</option>
-            <option value="6">困难</option>
-            <option value="8">地狱</option>
+            <option value="1">简单(1)</option>
+            <option value="3">一般(3)</option>
+            <option value="6">困难(6)</option>
+            <option value="8">地狱(8)</option>
           </select></div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           发言 agent 在本页内实现、调用后端大模型接口生成符合角色人设与故事世界观的台词；
