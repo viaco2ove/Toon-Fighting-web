@@ -1951,11 +1951,11 @@ func tfProfile(level float32) tfAIProfile {
 		t = 1
 	}
 	return tfAIProfile{
-		attackCooldown: int32(420 - 398*t), // 420帧(7s) → 22帧(0.37s)
-		attackChance:   0.08 + 0.82*t,      // 0.08 → 0.90
-		aggression:     t,                  // 0 → 1
-		blockChance:    0.6 * t,            // 0 → 0.6
-		comboLen:       1 + int32(4*t+0.5), // 1 → 5
+		attackCooldown: int32(420 - 404*t),   // 420帧(7s) → 16帧(0.27s)
+		attackChance:   0.08 + 0.88*t,        // 0.08 → 0.96
+		aggression:     t,                    // 0 → 1
+		blockChance:    0.6 * t,              // 0 → 0.6
+		comboLen:       1 + int32(6*t+0.5),   // 1 → 7
 		idleJitter:     0.05 + 0.45*t,
 	}
 }
@@ -2017,9 +2017,6 @@ func (ai *AiInput) tfStopMove() {
 func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 	p := tfProfile(level)
 	now := sys.gameTime()
-	if ai.tfCd == 0 { // 首帧调试信号：证明决策层在跑（println → 浏览器 console）
-		println("[tf-ai] decide active pn=", ch.playerNo, " level=", int(level))
-	}
 	// 每帧先松开攻击键；方向按本帧意图重设（决策模式不做 jam 递减，直接赋值）
 	ai.tfReleaseAttacks()
 	opp := tfOpponent(ch)

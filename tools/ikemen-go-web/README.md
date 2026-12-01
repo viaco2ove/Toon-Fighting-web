@@ -174,37 +174,53 @@ node ../../.zcode/skills/h5-app-install/deploy.mjs
 （早前文档里写的「level1 50% / level8 87.5%」是把 `RandF32(0,m)>32` 误当成
 `Random()%32>32` 算的，**结论作废**。作弊影响很小，不是难度难的主因。）
 
-#### overlay 补丁（已应用）
+#### overlay 补丁（v3 决策层，2026-12-01 起现行）
 
-`patches/src__input.go` = 引擎 `src/input.go` 的副本，改两处：
+> v2 的「调随机参数」路线已废弃（方向反了：按键稀疏≠打不死人），
+> 现行方案 = **AI 决策层**（设计文档 `md/curdesign/ai格斗设计/游戏设定/困难度_v3.md`）。
 
-    // ① 方向键抖动：随难度递减（level1 几乎不晃，level8 保持原值 15/60）
-    var chance, time int32 = int32(6.0+1.4*float64(level)), int32(30+5*float64(level))
-    ...
-    // ② 按键频率：低难度大幅稀疏（level1 约 3.6x），level8 不变
-    chance, time = int32((165.0-11.25*float64(level))*(1.0+0.35*float64(8.0-float64(level)))*7), 30
+`patches/src__input.go` = 引擎 `src/input.go` 的副本，改三处：
 
-`patches/src__char.go` = 引擎 `src/char.go` 的副本，改一处（作弊出招）：
+    // Update 签名带 char，level>0 时由决策层接管
+    func (ai *AiInput) Update(level float32, char *Char)
+    if char != nil && level > 0 && ai.tfDecide(level, char) { return }
+    // 调用点同步传 char
+    sys.aiInput[idx].Update(aiLevel, char)
 
-    // ③ 作弊概率：随难度平方拉开，低难度几乎为 0
-    if sys.roundState() == 2 && RandF32(0, 32.0+sys.aiLevel[i]*sys.aiLevel[i]*0.12) > 32 {
+决策层（tfDecide）按状态出输入，难度 = 决策参数（t=(level-1)/7 线性插值）：
 
-| level | 方向抖动（概率/按住帧） | 按键间隔 | 作弊概率（原→现） |
-|---|---|---|---|
-| 1 | 1/7 概率 · 35 帧 | 17.9s → **61.9s** | 1.5% → **0.37%** |
-| 3 | 1/10 · 45 帧 | 15.3s → 42.1s | 4.3% → 1.1% |
-| 5 | 1/13 · 55 帧 | 12.7s → 26.0s | 7.2% → 3.0% |
-| 8 | 1/17 · 70 帧（≈原值） | 8.8s（不变） | 11.1% → **19.4%** |
+| level | attackCooldown | attackChance | aggression | comboLen | 真机验收（站桩 P1） |
+|---|---|---|---|---|---|
+| 1 简单 | 420帧(7s) | 8% | 0（不靠近） | 1 | **70s 存活、0 被命中** ✅ |
+| 3 一般 | 306帧 | 31% | 0.29 | 2~3 | — |
+| 6 困难 | ~139帧 | 66% | 0.71 | 5 | 17 次命中、72s KO |
+| 8 地狱 | 16帧(0.27s) | 96% | 1 | 7 | 17 次命中、64s KO（含 44% 作弊必杀） |
+
+作弊曲线（v3.3，`m=31/(1-0.45t)`）：lv1 **0%** / lv3 12.5% / lv6 31.5% / lv8 **44.2%**
+—— 高难度的「必杀技通道」（常规随机键搓不出完整指令）。
+
+低难度晃动**绝不朝向对手**（8 方向随机游走会漂移凑近后蹭死人，实测踩过）。
+
+★ **`RandF32(0,m)` 上界是 m+1**（Random()∈[1,IMax]），`P(>32)=(m+1-32)/(m+1)`——
+原版 lv1「作弊」实为 ~3%/帧 = 每秒 1.8 条完整招式 = 「简单档 15s 打死站桩玩家」的
+全部根源（m=32 时仍 3%，必须 m≤31，实测踩过）。
+
+`patches/src__char.go` = 引擎 `src/char.go` 的副本，改两处：
+
+    // ① getAILevel() 钳 0 —— Ailevel trigger 恒 0，关闭所有 char 包内置 AI
+    //    （Hinako-AI.st 等 var(59) 门；内置 AI 绕过 AiInput，不关它决策层管不住）
+    // ② 作弊概率 = 0.11*t：level1 恒 0、level8 ≈11%
+    if sys.roundState() == 2 && RandF32(0, float32(32.0/(1.0-0.11*((sys.aiLevel[i]-1.0)/7.0)))) > 32 {
+
+**三条 AI 输入源必须全部接管**（随机 jam / char 内置 AI / 作弊出招），详见设计文档 §10。
 
 ⚠️ `level` 是 float32，算式里要显式 `float64(level)`，否则编译报
 `mismatched types float32 and float64`。
 
-⚠️ **踩坑记录**：第一版补丁把作弊概率写成 `m = 32 + level*3`，
-结果 level1 变成 8.6% —— 比原版 1.5% **高了 5.7 倍**，
-和「简单(1)应该更简单」的目标正好相反（注释还写着「几乎不作弊」，自相矛盾）。
-教训：改概率类公式时，必须把**低端**也一起算出来核对，不能只看高端差距。
-现版用平方项 `0.12*level²`，保证 level1 ≈ 0.37%（低于原版），
-level8 ≈ 19.4%（高于原版），两头方向都正确。
+⚠️ **v2 踩坑记录（历史保留）**：v2 第一版把作弊概率写成 `m = 32 + level*3`，
+level1 变 8.6%（比原版 1.5% 高 5.7 倍，方向反了）；v2 抖动参数「调弱」实测反而更强
+（time 变短 → 攻击距离内小碎步蹭人）。教训：改概率类公式低端必须一起核对；
+参数只在控制「攻击意愿」时才影响击杀时间。
 
 ### 3.5 推荐的定制形态
 

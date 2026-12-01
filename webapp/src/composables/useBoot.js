@@ -63,7 +63,23 @@ export async function boot() {
     vfsDone = true;
     bootProgress(30, `清单就绪（${n} 个文件）`);
 
-    // ④ 屏幕分发：?auto=1 直启 / ?mode= 选人 / 主界面
+    // ④ 探针观测点 + 联动探测 + 恢复上次故事会话
+    // ★ 必须在 auto=1 / ?mode= 分发之前完成：
+    //   否则点「继续挑战」(?auto=1) 重打会丢故事头像/职业/战绩，
+    //   点「重新选人」(?mode=survival) 会丢故事角色池并退化成裸实体包且生存进度分片错位
+    window.__tfPackDir = () => pack.curDir;
+    window.__tfConn = useConnStore();
+    const { probeConn } = await import('./useConn.js');
+    await probeConn();
+    try { await app.restoreLastSession(); } catch (e) { console.warn('[boot] 会话恢复失败', e); }
+    // 若 URL 显式指定 ?pack=，仍以 URL 参数为准（不破坏定向资产集探针）
+    const explicitPack = q.get('pack');
+    if (explicitPack && pack.curDir !== explicitPack) {
+      const found = pack.list.find((x) => x.dir === explicitPack || x.id === explicitPack);
+      if (found) await pack.usePack(found.dir);
+    }
+
+    // ⑤ 屏幕分发：?auto=1 直启 / ?mode= 选人 / 主界面
     if (q.get('auto') === '1') {
       app.screen = 'battle';
       await autoStart(q);
@@ -77,26 +93,16 @@ export async function boot() {
       const { useSelectStore } = await import('../stores/select.js');
       useSelectStore().reset(m);
       app.screen = 'select';
+      if (m === 'survival') {
+        const { preloadSurvival } = await import('./survival.js');
+        await preloadSurvival();
+      }
+      const { buildPool } = await import('./useSelectLogic.js');
+      buildPool();
     } else {
       app.screen = 'home';
     }
-    // 选人池构建（旧版 openSelect → buildPool）：进选人屏前 POOL 必须就绪
-    if (app.screen === 'select') {
-      const { buildPool } = await import('./useSelectLogic.js');
-      buildPool();
-    }
 
-    // ⑤ 探针观测点（回归探针依赖，口径同旧版；boot 主链在这挂，appStore.boot 已废弃）
-    window.__tfPackDir = () => pack.curDir;
-    window.__tfConn = useConnStore();
-
-    // ⑥ 联动探测（旧 l.7294 boot 必跑：主界面绿点/文案由 conn.on 响应式渲染）
-    const { probeConn } = await import('./useConn.js');
-    await probeConn();
-    // 恢复上次选中的故事会话（旧 l.7298：刷新不清空，主界面故事卡直接显示绑定）
-    if (app.screen === 'home') {
-      try { await app.restoreLastSession(); } catch (e) { console.warn('[boot] 会话恢复失败', e); }
-    }
     // 收起加载屏（旧 l.7288：bootEl.classList.add('done')）
     const bootEl = document.getElementById('boot');
     if (bootEl) bootEl.classList.add('done');
@@ -119,10 +125,12 @@ async function autoStart(q) {
   const { beginMatch } = await import('./beginMatch.js');
   if (MODE === 'survival') {
     const team = [q.get('p1'), q.get('p1a'), q.get('p1b')].filter(Boolean);
+    const team2 = [q.get('p2'), q.get('p2a'), q.get('p2b')].filter(Boolean);
     const { preloadSurvival, survEnemies, survAiNow } = await import('./survival.js');
     await preloadSurvival();
     const p1 = team.length ? team : ['Lin'];
-    const p2 = survEnemies(p1).map((e) => e.id);
+    // 继续挑战本关会带 p2（保持原对手不重抽）；下一关续关不带 p2（按新关卡抽对手）
+    const p2 = team2.length ? team2 : survEnemies(p1).map((e) => e.id);
     const ai = a === null ? survAiNow() : Number(a);
     await beginMatch(p1, p2, ai);
     return;

@@ -64,8 +64,9 @@ export const useSurvEndStore = defineStore('survEnd', {
       return { mode, p1, p2, ai, stage: r.stage };
     },
 
-    /** 重打公共跳转：mode 区分——生存带 stage 链，对战/练习原编队重打 */
-    _goto(mode, stage) {
+    /** 重打公共跳转：mode 区分——生存带 stage 链，对战/练习原编队重打；
+     *  keepP2=false 用于生存「下一局」：新关卡应重新抽敌/Boss，不沿用上一关 p2 */
+    _goto(mode, stage, keepP2 = true) {
       const r = this.retry || {};
       const q = new URLSearchParams(location.search);
       const p = new URLSearchParams();
@@ -81,28 +82,28 @@ export const useSurvEndStore = defineStore('survEnd', {
         });
       };
       put('p1', ros.p1);
-      put('p2', ros.p2);
+      if (keepP2) put('p2', ros.p2);
       if (r.pack || q.get('pack')) p.set('pack', r.pack || q.get('pack'));
       if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
       navigate(location.pathname + '?' + p.toString() + '&auto=1');
     },
 
-    /** [败] 继续挑战：原编队重打本局（生存=本关） */
+    /** [败] 继续挑战：原编队重打本局（生存=本关，锁定同对手） */
     continueRetry() {
       const ros = this._roster();
       const mode = ros.mode;
       this.close();
       this._goto(mode, mode === 'survival'
         ? (ros.stage != null ? ros.stage : Number(new URLSearchParams(location.search).get('stage') || 1))
-        : null);
+        : null, true);
     },
 
-    /** [胜] 下一局：生存=stage+1 续关；对战/练习=同编队再来一局 */
+    /** [胜] 下一局：生存=stage+1 续关（新关卡重抽敌）；对战/练习=同编队再来一局 */
     nextStage() {
       const ros = this._roster();
       const mode = ros.mode;
       this.close();
-      this._goto(mode, mode === 'survival' ? (ros.stage || 1) + 1 : null);
+      this._goto(mode, mode === 'survival' ? (ros.stage || 1) + 1 : null, mode !== 'survival');
     },
 
     /** 重新选人：回选人屏（进度保留） */

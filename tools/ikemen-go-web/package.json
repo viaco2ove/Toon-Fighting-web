@@ -42,16 +42,15 @@
   "artifacts": {
     "wasm": {
       "path": "ikemen.wasm",
-      "bytes": 24579704,
-      "sha256": "5ba93f105ef82f70673ff637bc5dc277109c58a2c688f7b0caf829b0ec047b58",
-      "role": "项目根 = 线上引擎（进 APK，android_h5/sync.mjs 的 rootFiles）",
-      "builtAt": "2026-12-01T14:44:09+08:00",
-      "note": "v2：作弊概率改为平方曲线（level1 0.37% / level8 19.4%）；旧版 b45ebd86…（作弊 8.6%）已作废"
+      "bytes": 24585015,
+      "sha256": "68d6070c968613ba50af2e2bb741e4ea9317172d107fd0d84b57eb3b9ff0d6c5",
+      "role": "项目根 = 线上引擎（进 APK）",
+      "builtAt": "2026-12-02",
+      "note": "v3.3 决策层终版（诊断已清）：lv1 站桩 70s 存活 0 被命中；lv8 64s KO"
     },
     "built": {
       "path": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm",
-      "bytes": 24579704,
-      "sha256": "5ba93f105ef82f70673ff637bc5dc277109c58a2c688f7b0caf829b0ec047b58",
+      "sha256": "68d6070c968613ba50af2e2bb741e4ea9317172d107fd0d84b57eb3b9ff0d6c5",
       "stamp": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm.build.txt"
     },
     "backup": {
@@ -69,12 +68,12 @@
       {
         "file": "patches/src__input.go",
         "target": "src/input.go",
-        "scope": "AI 难度①：方向键抖动（原版 chance,time=15,60 完全不看 level → 随难度递增）"
+        "scope": "AI 决策层 v3：Update 签名带 char，tfDecide 按距离/攻击意愿/连招出输入（t 线性插值），level>0 接管、level<=0 保留原版随机"
       },
       {
         "file": "patches/src__char.go",
         "target": "src/char.go",
-        "scope": "AI 难度②：作弊出招概率（原版 level1 1.5%→level8 11.1% → level1 0.37%→level8 19.4%，平方曲线）"
+        "scope": "① getAILevel() 钳 0（Ailevel trigger 恒 0 → 关闭 char 包内置 AI 如 Hinako-AI.st）② 作弊曲线 v3.3 m=31/(1-0.45t)：lv1 恒 0 → lv8 44.2%（必杀技通道）"
       }
     ],
     "note": "按键频率的 level 曲线也已在 patches/src__input.go 内（level1 约 3.6x 稀疏，level8 不变）"

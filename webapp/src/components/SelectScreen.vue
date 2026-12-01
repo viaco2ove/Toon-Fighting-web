@@ -13,7 +13,7 @@ import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.j
 import * as survProg from '../composables/survivalProgress.js';
 import { useSurvPickStore } from '../stores/survPick.js';
 import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
-import { useImgSrcMap } from '../composables/useImgSrc.js';
+import { useImgSrcMap, resolveImgSrc } from '../composables/useImgSrc.js';
 import { padOn } from '../composables/usePadJoy.js';
 
 const app = useAppStore();
@@ -301,25 +301,38 @@ function figChain(e) {
   const q = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
   return ['/api/pose/' + encodeURIComponent(e.id) + q, mugPortraitUrl(e.id)];
 }
-function faceErr(e, ev) {
+async function faceErr(e, ev) {
   const img = ev.target;
   // 原生 APK：blob 解析完成前 src 是空的，error 事件不代表真的加载失败
   if (!img.getAttribute('src')) return;
   const chain = avaChain(e);
   const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
   const next = cur + 1;
-  // 退级时也要走 imgSrc.get：原生 APK 下裸 src 不过 fetch 劫持 → 又会 404
-  if (next < chain.length) { img.dataset.ci = String(next); img.src = imgSrc.get(chain[next]); }
-  else img.style.display = 'none'; // 全挂：隐藏不破图（界面永不出现红叉）
+  // 退级时必须异步等 resolveImgSrc 拿到 blob URL 再写 img.src；
+  // 不能同步写 imgSrc.get()（原生解析前会返回 '' 把 DOM 写死成破图且不再触发重绘）
+  if (next < chain.length) {
+    img.dataset.ci = String(next);
+    const u = await resolveImgSrc(chain[next]);
+    if (u) img.src = u;
+    else img.style.display = 'none';
+  } else {
+    img.style.display = 'none'; // 全挂：隐藏不破图（界面永不出现红叉）
+  }
 }
-function figErr(e, ev) {
+async function figErr(e, ev) {
   const img = ev.target;
   if (!img.getAttribute('src')) return;
   const chain = figChain(e);
   const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
   const next = cur + 1;
-  if (next < chain.length) { img.dataset.ci = String(next); img.src = imgSrc.get(chain[next]); }
-  else img.style.display = 'none';
+  if (next < chain.length) {
+    img.dataset.ci = String(next);
+    const u = await resolveImgSrc(chain[next]);
+    if (u) img.src = u;
+    else img.style.display = 'none';
+  } else {
+    img.style.display = 'none';
+  }
 }
 
 // ---- 名字条（旧 bar()） ----

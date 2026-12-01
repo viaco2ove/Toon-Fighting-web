@@ -47,9 +47,17 @@ function onKeydown(e) {
   capturing.value = null;
   st.save();
 }
-onMounted(() => {
+onMounted(async () => {
   document.addEventListener('keydown', onKeydown, true);
   try { serverUrl.value = localStorage.getItem('toonfight:server-v1') || ''; } catch (e) { /* 私密模式 */ }
+  // 原生 APK：若本地未存但原生 MCP 配置里已有 backendUrl，回填到输入框
+  try {
+    const mcp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Mcp;
+    if (mcp && typeof mcp.getStatus === 'function') {
+      const s = await mcp.getStatus();
+      if (s && s.backendUrl && !serverUrl.value) serverUrl.value = s.backendUrl;
+    }
+  } catch (e) { /* 非原生或读取失败忽略 */ }
 });
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true));
 
@@ -71,14 +79,23 @@ function pickPreset(id) {
   st.save();
 }
 
-// ---- 服务器（旧 l.3379-3403 简版：保存 + /api/conn/status 测试） ----
+// ---- 服务器（保存同时同步到原生 MCP 配置，避免 APK 报「未配置后端地址」） ----
+async function saveServer() {
+  const u = serverUrl.value.trim();
+  try { localStorage.setItem('toonfight:server-v1', u); } catch (e) { /* 私密模式 */ }
+  try {
+    const mcp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Mcp;
+    if (mcp && typeof mcp.setBackendUrl === 'function') await mcp.setBackendUrl({ backendUrl: u });
+  } catch (e) { /* 非原生环境忽略 */ }
+  serverState.value = { cls: 'ok', text: u ? '已保存后端地址' : '已清空后端地址' };
+}
 async function testServer() {
   try {
-    localStorage.setItem('toonfight:server-v1', serverUrl.value);
+    await saveServer();
     const r = await fetch('/api/conn/status', { signal: AbortSignal.timeout(8000) });
     const j = await r.json();
     serverState.value = j && j.ok
-      ? { cls: 'ok', text: '已连接 · 后端 v' + (j.version || '?') + (j.user ? ' · ' + j.user.name : '') }
+      ? { cls: 'ok', text: '已连接 · 后端 v' + (j.backendVersion || j.version || '?') + (j.user ? ' · ' + j.user.name : '') }
       : { cls: 'err', text: '后端应答异常' };
   } catch (e) {
     serverState.value = { cls: 'err', text: '连不上：' + (e && e.message || e) };
@@ -238,7 +255,7 @@ function logoutHint() {
         <div class="connbox">
           <div class="connrow">
             <input type="text" id="st-server" placeholder="后端服务地址，例如 http://127.0.0.1:60002" v-model="serverUrl">
-            <button id="st-server-save" @click="localStorage.setItem('toonfight:server-v1', serverUrl)">保存</button>
+            <button id="st-server-save" @click="saveServer">保存</button>
             <button id="st-server-test" @click="testServer">测试连接</button>
           </div>
           <div><span class="connstate" :class="serverState.cls" id="st-server-state">{{ serverState.text }}</span></div>

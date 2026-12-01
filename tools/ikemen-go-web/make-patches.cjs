@@ -76,11 +76,11 @@ func tfProfile(level float32) tfAIProfile {
 		t = 1
 	}
 	return tfAIProfile{
-		attackCooldown: int32(420 - 398*t), // 420帧(7s) → 22帧(0.37s)
-		attackChance:   0.08 + 0.82*t,      // 0.08 → 0.90
-		aggression:     t,                  // 0 → 1
-		blockChance:    0.6 * t,            // 0 → 0.6
-		comboLen:       1 + int32(4*t+0.5), // 1 → 5
+		attackCooldown: int32(420 - 404*t),   // 420帧(7s) → 16帧(0.27s)
+		attackChance:   0.08 + 0.88*t,        // 0.08 → 0.96
+		aggression:     t,                    // 0 → 1
+		blockChance:    0.6 * t,              // 0 → 0.6
+		comboLen:       1 + int32(6*t+0.5),   // 1 → 7
 		idleJitter:     0.05 + 0.45*t,
 	}
 }
@@ -142,9 +142,6 @@ func (ai *AiInput) tfStopMove() {
 func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 	p := tfProfile(level)
 	now := sys.gameTime()
-	if ai.tfCd == 0 { // 首帧调试信号：证明决策层在跑（println → 浏览器 console）
-		println("[tf-ai] decide active pn=", ch.playerNo, " level=", int(level))
-	}
 	// 每帧先松开攻击键；方向按本帧意图重设（决策模式不做 jam 递减，直接赋值）
 	ai.tfReleaseAttacks()
 	opp := tfOpponent(ch)
@@ -247,6 +244,8 @@ const STRUCT_NEW = `type AiInput struct {
 	tfComboAt int32 // 下一连击段的帧时间
 }`
 
+
+
 const CALL_OLD = '\t\t\t\tsys.aiInput[idx].Update(aiLevel)'
 const CALL_NEW = '\t\t\t\tsys.aiInput[idx].Update(aiLevel, char) // [overlay v3] 传角色上下文'
 
@@ -286,9 +285,11 @@ patch('char.go', [
   ],
   [
     'if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling',
-    '// [overlay v3] 作弊概率 = 0.11*t（t=(level-1)/7）：level1 恒 0、level8 ~11%\n' +
-      '\t\t\t\t// （RandF32(0,m)>32 的 P=(m-32)/m，取 m=32/(1-0.11t) 即得；level<1 时 m<32 恒不触发）\n' +
-      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(32.0/(1.0-0.11*((sys.aiLevel[i]-1.0)/7.0)))) > 32 { // TODO: Balance AI scaling',
+    '// [overlay v3.3] 作弊出招 = 高难度的「必杀技通道」（常规随机键搓不出完整指令，\n' +
+      '\t\t\t\t// 光靠决策层按键地狱档也要 60s——实测）。RandF32(0,m) 实际上界 m+1（Random()∈[1,IMax]），\n' +
+      '\t\t\t\t// P(>32)=(m+1-32)/(m+1)。要 lv1 恒 0 必须 m≤31（m=32 仍有 ~3% 实测踩过）。\n' +
+      '\t\t\t\t// m = 31/(1-0.45t)：lv1 m=31 → P=0；lv8 m≈56.4 → P≈43%（高频必杀压制）\n' +
+      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(31.0/(1.0-0.45*((sys.aiLevel[i]-1.0)/7.0)))) > 32 { // TODO: Balance AI scaling',
     'cheat-curve',
   ],
 ]);
