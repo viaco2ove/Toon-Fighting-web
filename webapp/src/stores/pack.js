@@ -20,6 +20,8 @@ export const usePackStore = defineStore('pack', {
     packDefs: {},
     /** 当前包自带的可跑角色（/api/packs/:dir/files 的 pool） */
     packChars: [],
+    /** 全部资产集的角色列表 { dir: [charId...] }（/api/assetpacks 的 packChars） */
+    packCharsByDir: {},
     /** 角色资产元信息 {charId: {profession, roleType, keyframeMode, ...}} */
     charMeta: {},
     /** VFS 里已挂载的包 dir（''=未挂载） */
@@ -38,6 +40,13 @@ export const usePackStore = defineStore('pack', {
       let r = null;
       try { r = await fetch('/api/assetpacks', { signal: AbortSignal.timeout(8000) }).then((x) => x.json()); } catch { /* 纯本地模式 */ }
       this.list = (r && r.ok && Array.isArray(r.packs)) ? r.packs : [];
+      // 角色资产元信息 char.json（charMeta）：职业 / roleType / 关键帧模式 / **genericSkills 泛技能**
+      // —— 服务端随资产集列表一起下发（旧 l.1892 PACKS.charMeta = r.charMeta）。
+      // 漏了这一段 → genericMovesFor 永远空 → 泛技能条永远不出（2026-12-01 实锤）。
+      if (r && r.charMeta && typeof r.charMeta === 'object') this.charMeta = r.charMeta;
+      // 每个资产集自带的可跑角色：服务端给的是 { dir: [charId...] } 映射，
+      // 而本 store 的 packChars 语义是【当前包的】角色数组 —— 只在切包时取对应那份
+      if (r && r.packChars && typeof r.packChars === 'object') this.packCharsByDir = r.packChars;
       return this.list;
     },
     async usePack(dir) {

@@ -724,10 +724,13 @@
   /* 二阶段过渡形态（结算→回选人/下一局）：img_12 海岛海战 */
   #ready.stage2{background:url('/assets/ui/load-bg.jpg') center/cover no-repeat, #16324a}
   #ready.on{display:flex}
-  /* 中部横条（一行式：加载中。。。+ 条纹进度 + 角色） */
-  #ready .band{position:relative;width:100%;padding:26px 4vw;display:flex;align-items:center;gap:22px;
+  /* 中部横条（一行式：加载中。。。+ 条纹进度 + 角色）——2026-12-01 用户要求：
+     整块（文字+进度条+小人）居中，不再横贯屏幕底部。band 由「width:100% 通栏」
+     改成「内容宽度 + 居中」，宽度用 min() 兜住窄屏。 */
+  #ready .band{position:relative;width:auto;max-width:min(760px,92vw);padding:22px 30px;
+    display:flex;align-items:center;justify-content:center;gap:22px;
     background:rgba(10,16,24,.72);border-top:1px solid rgba(150,170,200,.25);border-bottom:1px solid rgba(150,170,200,.25);
-    box-shadow:0 12px 48px rgba(0,0,0,.5)}
+    border-radius:14px;box-shadow:0 12px 48px rgba(0,0,0,.5)}
   #ready .band::before,#ready .band::after{content:'';position:absolute;left:0;right:0;height:1px;
     background:linear-gradient(90deg,transparent,rgba(120,190,255,.5),transparent)}
   #ready .band::before{top:-1px}
@@ -738,8 +741,9 @@
   #ready .tx i:nth-child(2){animation-delay:.22s}
   #ready .tx i:nth-child(3){animation-delay:.44s}
   @keyframes ldDot{0%,60%,100%{opacity:.15}30%{opacity:1}}
-  /* 条纹进度（载入期拿不到真实 %，用不确定条纹） */
-  #ready .bar{flex:1;max-width:240px;height:10px;border-radius:6px;overflow:hidden;
+  /* 条纹进度（载入期拿不到真实 %，用不确定条纹）——band 改成内容宽度后
+     进度条不再 flex:1 撑开，固定 200px 保证整块紧凑居中 */
+  #ready .bar{flex:0 0 200px;width:200px;height:10px;border-radius:6px;overflow:hidden;
     background:rgba(255,255,255,.10);position:relative}
   #ready .bar i{position:absolute;top:0;bottom:0;left:-40%;width:40%;
     background:repeating-linear-gradient(115deg, rgba(255,196,60,.9) 0 10px, rgba(255,196,60,.35) 10px 20px);
@@ -906,6 +910,15 @@
      高度只有 ~412：选人屏压缩中栏（名单自身滚动）；战斗层六键再缩、
      技能面板贴上去，facebar 上提到引擎血条正下方（横屏 canvas 高 412，血条底边 ≈69px）。 */
   @media (max-width:920px) and (max-height:500px){
+    /* 加载条紧凑化（居中块，别撑满窄屏） */
+    #ready .band{padding:14px 18px;gap:14px;max-width:min(620px,94vw);border-radius:10px}
+    #ready .tx{font-size:20px}
+    #ready .bar{flex:0 0 130px;width:130px;height:8px}
+    #ready .sync{font-size:11px}
+    #ready .johnny{width:32px;height:53px}
+    #ready .johnny i{width:192px;background-size:192px 53px}
+    #ready .sasuke{width:44px;height:49px}
+    #ready .sasuke i{width:422px;background-size:422px 49px}
     #sel-title{font-size:22px}
     /* 生存进度条：横屏顶部没有空档（topbar 到 56、stage 顶 52），
        放底部空隙（stage 底 ≈294 与 foot 顶 ≈334 之间）居中悬浮 */
@@ -964,6 +977,15 @@
      原则：这个高度下「看见可选的人」优先 —— 名单保底 3 行，面板实体保留（面板里
      本来就有同款动画），中栏立绘区藏掉、标题藏掉、底部名字条压扁。 */
   @media (max-width:920px) and (max-height:380px){
+    /* 加载条更紧凑 */
+    #ready .band{padding:10px 14px;gap:10px;max-width:min(520px,96vw)}
+    #ready .tx{font-size:17px}
+    #ready .bar{flex:0 0 100px;width:100px;height:7px}
+    #ready .sync{font-size:10px}
+    #ready .johnny{width:26px;height:43px}
+    #ready .johnny i{width:156px;background-size:156px 43px}
+    #ready .sasuke{width:36px;height:40px}
+    #ready .sasuke i{width:345px;background-size:345px 40px}
     /* 头部：大标题藏掉，菜单/模式 chips 收成一行贴顶，stage 预留 52→36 */
     #sel-title{display:none}
     #menuwrap .menubtn{padding:3px 10px;font-size:10px}
