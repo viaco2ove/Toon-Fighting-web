@@ -6,6 +6,10 @@ import { useBattleStore } from '../stores/battle.js';
 import { tokenLabel } from './settingsLabels.js';
 import { INI2CODE, injectKey } from './usePadJoy.js';
 import { engineCmdFile } from './useCombatBridge.js';
+import { skillPop, attrColor } from './useSkillFx.js';
+
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const MOVES_CACHE = new Map();
 export const ALL_MOVES_CACHE = new Map();
@@ -24,7 +28,20 @@ export function genericMovesFor(id) {
   })).filter((m) => m.cmd.length);
 }
 
-/** 技能条数据源优先级：mapping.moves > genericSkills > MOVES_CACHE（旧 movesFor） */
+/** 通用兜底招式（旧 l.4926 DEFAULT_MOVES 原样平移）：
+ *  仅作装载完成前的占位/兜底（按键是「动作名」的通用 KOF 序列，对真实角色
+ *  基本打不出指令）—— 装载后确认没招的角色会隐藏技能条而不是显示废钮。 */
+export const DEFAULT_MOVES = () => [
+  { name: '⚡ 波动（下前+重拳）', seq: ['down', 'right', 'c'] },
+  { name: '🔥 升龙（下前+轻拳）', seq: ['down', 'right', 'a'] },
+  { name: '👊 轻拳', seq: ['a'] },
+  { name: '🥊 中拳', seq: ['b'] },
+  { name: '💥 重拳', seq: ['c'] },
+  { name: '🏃 前冲', seq: ['right', 'right'] },
+  { name: '↩ 疾退', seq: ['left', 'left'] },
+];
+
+/** 技能条数据源优先级：mapping.moves > genericSkills > MOVES_CACHE > DEFAULT_MOVES */
 export function movesFor(id) {
   if (!id) return [];
   const pack = usePackStore();
@@ -32,7 +49,11 @@ export function movesFor(id) {
   if (Array.isArray(ov) && ov.length) return ov;
   const gs = genericMovesFor(id);
   if (gs.length) return gs;
-  return MOVES_CACHE.get(id) || [];
+  const cached = MOVES_CACHE.get(id);
+  if (cached && cached.length) return cached;
+  // 缓存为空 = 已装载且确认没接线指令 → 旧版口径是隐藏技能条，不显示废钮
+  if (MOVES_CACHE.has(id)) return [];
+  return DEFAULT_MOVES();
 }
 
 /** 装载角色指令（旧 preloadMoves：等包就绪 → FFDecode.loadCommands 双缓存） */
@@ -161,7 +182,9 @@ export function renderSkills() {
   const fromCache = MOVES_CACHE.has(id);
   if (id && !manual.length && !gs.length && !fromCache) { preloadMoves(id); }
   root.innerHTML = '';
-  const moves = manual.length ? manual : (gs.length ? gs : (fromCache ? MOVES_CACHE.get(id) : null));
+  // 装载中（无 manual / 无 genericSkills / 缓存里还没有）→ 先占位，装载完自动重渲染
+  const loading = id && !manual.length && !gs.length && !fromCache;
+  const moves = loading ? null : movesFor(id);
   if (!moves) {
     const b = document.createElement('button');
     b.textContent = '读取招式…';
@@ -176,16 +199,17 @@ export function renderSkills() {
   for (const mv of moves.slice(page * SKILLS_PER_PAGE, page * SKILLS_PER_PAGE + SKILLS_PER_PAGE)) {
     const b = document.createElement('button');
     b.dataset.sname = mv.name;
-    if (mv.fx) b.style.setProperty('--fxc', mv.fx);
+    if (mv.fx) b.style.setProperty('--fxc', attrColor(mv.fx));   // 键序文字按属性着色
     if (mv.desc) b.title = mv.desc;
-    b.innerHTML = mv.name + '<b>' +
+    b.innerHTML = esc(mv.name) + '<b>' +
       (mv.cmd
-        ? mv.cmd.join(' ')
-        : (mv.seq || []).map((a) => tokenLabel(st.keys.p1[a] || '')).join('→')) + '</b>';
+        ? esc(mv.cmd.join(' '))
+        : esc((mv.seq || []).map((a) => tokenLabel(st.keys.p1[a] || '')).join('→'))) + '</b>';
     b.addEventListener('click', () => {
       if (!window.__tfEngineStarted) return;
       if (mv.cd && (SKILL_CD_UNTIL.get(mv.name) || 0) > Date.now()) return;
       mv.cmd ? fireCommandTokens(mv.cmd) : fireSeq(mv.seq);
+      skillPop(mv);                                            // 技能名艺术字浮字 + 属性爆发
       if (mv.cd) SKILL_CD_UNTIL.set(mv.name, Date.now() + mv.cd * 1000);
       if (mv.atk) combatCast(mv);   // v3 命令桥（近程/弹道/buff）
     });

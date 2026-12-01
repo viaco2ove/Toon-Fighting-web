@@ -687,7 +687,7 @@ window.FFDecode = (function () {
     if (cmdCache.has(key)) return cmdCache.get(key);
     const p = (async () => {
       try {
-        let root = pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/';
+        let root = absUrl(pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/');
         let defRel = 'chars/' + enc(charId) + '/' + enc(charId) + '.def';
         const fl = await packFiles(pack);
         if (fl) {
@@ -828,18 +828,35 @@ window.FFDecode = (function () {
   }
   const enc = (s) => encodeURIComponent(s);
   // 相对路径逐段编码（目录名可能含中文/空格，整段 encodeURIComponent 会把 '/' 也编掉）
-  const encPath = (p) => p.replace(/^\.\//, '').split('/').filter(Boolean).map(enc).join('/');
+  // [toon-vue] 保留前导斜杠：baseUrl 形如 './workshops/...' 时，去掉 './' 后成了
+  // 相对路径，Vue 页面在 /dist/ 下解析成 /dist/workshops/... → 404 →
+  // loadCommands 返回 null → 招式表为空（2026-12-01 实锤）。
+  const encPath = (p) => {
+    const s = String(p || '');
+    const lead = s.charAt(0) === '/' ? '/' : '';
+    return lead + s.replace(/^\.\//, '').split('/').filter(Boolean).map(enc).join('/');
+  };
 
   // 资产集的文件清单（拿 baseUrl 与「与目录同名的入口 def」）：/api/packs/<dir>/files（带缓存）。
   // baseUrl 不能写死 packs/<dir>/ —— PC 端它指向 workshops/map_design 物理目录，
   // 手机端（PackApi）才是 ./packs/<dir>，两边都以接口返回值为准。
+  //
+  // [toon-vue] 路径根绝对化：Vue 版的页面在 /dist/ 下（根路径 302 过去），
+  // 相对路径 'api/packs/...' 会解析成 /dist/api/packs/... → 404 → loadCommands
+  // 静默返回 null → 招式表为空（2026-12-01 实锤）。这里统一补前导斜杠。
+  const absUrl = (u) => {
+    const s = String(u || '');
+    if (!s) return s;
+    if (/^https?:/i.test(s) || s.startsWith('/') || s.startsWith('data:')) return s;
+    return '/' + s.replace(/^\.\//, '');
+  };
   const packDefsCache = new Map();
   async function packFiles(dir) {
     if (!dir) return null;
     if (!packDefsCache.has(dir)) {
-      packDefsCache.set(dir, fetch('api/packs/' + enc(dir) + '/files')
+      packDefsCache.set(dir, fetch(absUrl('api/packs/' + enc(dir) + '/files'))
         .then((r) => r.json())
-        .then((j) => (j && j.ok) ? { baseUrl: j.baseUrl || null, defs: j.defs || null } : null)
+        .then((j) => (j && j.ok) ? { baseUrl: j.baseUrl ? absUrl(j.baseUrl) : null, defs: j.defs || null } : null)
         .catch(() => null));
     }
     return packDefsCache.get(dir);
@@ -853,7 +870,7 @@ window.FFDecode = (function () {
     const p = (async () => {
       try {
         // pack 非空 → 资产集角色（root 取 files 接口的 baseUrl）；空 → 兜底角色（Capacitor 内置 www/）
-        let root = pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/';
+        let root = absUrl(pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/');
         // 入口 def：资产集按 files 清单里的 defs[charId]（与目录同名那个，一个包常有多个 def）；
         // 兜底层没有清单，猜 <charId>.def。
         let defRel = 'chars/' + enc(charId) + '/' + enc(charId) + '.def';
@@ -1018,7 +1035,7 @@ window.FFDecode = (function () {
   // 资产集内任意文本文件（utf8 解码，survival.json / 配置类文件用）。
   // 相对 rel 按资产集根解析；不带 pack 时按兜底 www/ 解析。
   async function fetchPackText(pack, rel) {
-    let root = pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/';
+    let root = absUrl(pack ? 'packs/' + enc(pack) + '/' : 'ikemen-fs/file/');
     const fl = await packFiles(pack);
     if (fl && fl.baseUrl) root = encPath(fl.baseUrl) + '/';
     const r = await fetch(root + rel.split('/').map(enc).join('/'));

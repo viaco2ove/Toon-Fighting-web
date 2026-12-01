@@ -720,9 +720,9 @@
      强尼/佐助=序列条 translateX steps(6)，条纹进度=宽幅伪元素 translateX。 */
   #ready{position:fixed;inset:0;z-index:45;display:none;flex-direction:column;
     align-items:center;justify-content:center;transition:opacity .4s;
-    background:url('assets/ui/load-bg-neon.jpg') center/cover no-repeat, #171226}
+    background:url('/assets/ui/load-bg-neon.jpg') center/cover no-repeat, #171226}
   /* 二阶段过渡形态（结算→回选人/下一局）：img_12 海岛海战 */
-  #ready.stage2{background:url('assets/ui/load-bg.jpg') center/cover no-repeat, #16324a}
+  #ready.stage2{background:url('/assets/ui/load-bg.jpg') center/cover no-repeat, #16324a}
   #ready.on{display:flex}
   /* 中部横条（一行式：加载中。。。+ 条纹进度 + 角色） */
   #ready .band{position:relative;width:100%;padding:26px 4vw;display:flex;align-items:center;gap:22px;
@@ -752,7 +752,7 @@
   #ready .johnny{position:relative;width:46px;height:76px;overflow:hidden;flex:none;
     filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
   #ready .johnny i{position:absolute;top:0;bottom:0;left:0;width:276px;
-    background:url('assets/ui/johnny-walk.png') left center/276px 76px repeat-x;
+    background:url('/assets/ui/johnny-walk.png') left center/276px 76px repeat-x;
     animation:ldWalk .84s steps(6) infinite}
   @keyframes ldWalk{to{transform:translateX(-276px)}}
   /* 佐助疾跑：6 帧序列条（assets/ui/sasuke-run.png 606x112，单帧 101x112 → 显示 64x71）。
@@ -760,7 +760,7 @@
   #ready .sasuke{display:none;position:relative;width:64px;height:71px;overflow:hidden;flex:none;
     filter:drop-shadow(0 6px 8px rgba(0,0,0,.5))}
   #ready .sasuke i{position:absolute;top:0;bottom:0;left:0;width:606px;
-    background:url('assets/ui/sasuke-run.png') left center/606px 71px repeat-x;
+    background:url('/assets/ui/sasuke-run.png') left center/606px 71px repeat-x;
     animation:ldRun .72s steps(6) infinite}
   @keyframes ldRun{to{transform:translateX(-606px)}}
   #ready.stage2 .johnny{display:none}

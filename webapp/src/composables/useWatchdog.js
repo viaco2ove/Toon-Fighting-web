@@ -167,6 +167,7 @@ export function installWatchdog() {
 export function engineGone(reason) {
   if (engineGoneDone || !engineStartedFlag) return;
   engineGoneDone = true;
+  window.__tfEngineGone = Date.now(); // 探针观测点：发生时间戳
   setTimeout(() => {
     if (window.__tfMatchSettled) { engineGoneDone = false; return; }
     const warnEl = document.getElementById('warn');

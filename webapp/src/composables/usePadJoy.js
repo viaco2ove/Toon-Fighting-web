@@ -61,6 +61,14 @@ export function applyPad() {
   const inBattle = engineStartedFlag && !outside;
   padEl.classList.toggle('selmode', selOn);
   padEl.classList.toggle('on', selOn ? selPadOn : (inBattle && padVisible() && st.battle.padui));
+  // 技能条显隐（旧 l.3683 口径：战斗中 + 手柄 UI 开 + 该角色有招式才显示）
+  const skillsEl = document.getElementById('skills');
+  if (skillsEl) {
+    // 招式数量不直接问 useMoves（它 import 本文件的 injectKey → 循环依赖），
+    // 看技能条自己的内容：有按钮=有招式（renderSkills 已按口径渲染）
+    const has = skillsEl.children.length > 0;
+    skillsEl.classList.toggle('on', inBattle && st.battle.padui && has);
+  }
   const uitog = document.getElementById('uitog');
   if (uitog) uitog.classList.toggle('on', inBattle || selOn);
 }
