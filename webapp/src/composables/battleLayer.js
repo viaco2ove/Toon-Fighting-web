@@ -166,26 +166,43 @@ export async function onMatchResult(winner) {
     try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
     const end = useSurvEndStore();
     const retry = {
+      mode: 'survival',
       stage,
       ai: Number(q.get('ai') || 3),
       p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
+      pack: q.get('pack') || '',
       conn: q.get('conn') === '1',
       session: q.get('session') || '',
     };
     if (winner === 1) {
-      end.open('win',
+      end.open('win', '生存挑战成功',
         (narr || '生存第 ' + stage + ' 关通过！') + ' · 历史最佳 ' + best + ' 关',
         Object.assign({}, retry, { ai: survAiAt(stage + 1) }));
     } else {
-      end.open('lose',
+      end.open('lose', '生存挑战失败',
         (narr || '生存中止于第 ' + stage + ' 关') + ' · 历史最佳 ' + best + ' 关',
         retry);
     }
     window.__tfSurvEndShown = Date.now(); // 探针观测点
     return;
   }
-  // 普通/对战/练习：6s 自动 reload 回选人屏（旧口径）
-  setTimeout(() => { location.href = location.pathname + (q.get('conn') === '1' ? '?conn=1' : ''); }, 6000);
+  // 对战 / 练习（2026-12-01 用户扩展需求：三模式统一结算面板）：
+  //   败北 → 继续挑战/重新选人/放弃；胜利 → 下一局/选人
+  const { useSurvEndStore } = await import('../stores/survEnd.js');
+  const end = useSurvEndStore();
+  const battle = useBattleStore();
+  const retry = {
+    mode: MODE,
+    ai: Number(q.get('ai') || 3),
+    p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
+    p2: q.get('p2') || '', p2a: q.get('p2a') || '', p2b: q.get('p2b') || '',
+    conn: q.get('conn') === '1',
+    session: q.get('session') || '',
+  };
+  const title = MODE === 'practice' ? (winner === 1 ? '练习结束' : '练习结束') : (winner === 1 ? '对战胜利' : '对战失利');
+  const msg = winner === 1 ? 'P1 获胜 · 可再来一局或重新选人' : winner === 2 ? 'P2 获胜' : '平局/对局中止';
+  end.open(winner === 1 ? 'win' : 'lose', title, msg, retry);
+  window.__tfSurvEndShown = Date.now(); // 探针观测点
 }
 
 /** 装配 TF_* 信号处理器（App 挂载后调一次） */

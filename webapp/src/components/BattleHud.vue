@@ -38,7 +38,7 @@ const survEnd = useSurvEndStore();
     <div id="warn"></div>
     <div id="survend" :class="{ on: survEnd.on }">
       <div class="box">
-        <div class="t" :style="survEnd.kind === 'win' ? 'color:var(--gold)' : ''">{{ survEnd.kind === 'win' ? '生存挑战成功' : '生存挑战失败' }}</div>
+        <div class="t" :style="survEnd.kind === 'win' ? 'color:var(--gold)' : ''">{{ survEnd.title || (survEnd.kind === 'win' ? '挑战成功' : '挑战失败') }}</div>
         <div class="d" id="survend-msg">{{ survEnd.msg }}</div>
         <div v-if="survEnd.kind === 'lose'" class="btns">
           <button class="primary" id="survend-retry" @click="survEnd.continueRetry()">继续挑战</button>
@@ -49,7 +49,7 @@ const survEnd = useSurvEndStore();
           <button class="primary" id="survend-next" @click="survEnd.nextStage()">下一局</button>
           <button id="survend-reshuffle" @click="survEnd.reshuffle()">选 人</button>
         </div>
-        <div class="hint">进度已保留 · {{ survEnd.kind === 'win' ? '「下一局」挑战更快的下一关' : '「继续挑战」用原编队重打本关' }}</div>
+        <div class="hint">「{{ survEnd.kind === 'win' ? '下一局' : '继续挑战' }}」用原编队重打 · 进度已保留</div>
       </div>
     </div>
     <div id="keyecho"></div>

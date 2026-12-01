@@ -3,6 +3,7 @@ import { ALL_MOVES_CACHE, MOVE_OVERRIDE_CACHE, preloadMoves } from './useMoves.j
 import { usePackStore } from '../stores/pack.js';
 import { useBattleStore } from '../stores/battle.js';
 import { useSettingsStore } from '../stores/settings.js';
+import { useConnStore } from '../stores/conn.js';
 import { INI2CODE, injectKey } from './usePadJoy.js';
 import { shared } from '../state/shared.js';
 
@@ -250,6 +251,21 @@ export function installBmenu() {
   if (btnMenu) btnMenu.addEventListener('click', openBmenu);
   if (bmClose) bmClose.addEventListener('click', () => el.classList.remove('on'));
   if (el) el.addEventListener('click', (e) => { if (e.target === el) el.classList.remove('on'); });
+
+  // 换人重打（旧 l.7221 口径）：带 ?mode= 重新加载 → 回选人屏重选角色。
+  // 迁移漏项（2026-12-01 用户实报「点击没有效果」）：这个按钮一直没人挂监听。
+  const btnChange = document.getElementById('btn-change');
+  if (btnChange) btnChange.addEventListener('click', () => {
+    const p = new URLSearchParams();
+    p.set('mode', shared.MODE || 'versus');
+    const q = new URLSearchParams(location.search);
+    if (q.get('conn') === '1') {
+      p.set('conn', '1');
+      const conn = useConnStore();
+      if (conn.sessionId) p.set('session', conn.sessionId);
+    }
+    location.href = location.pathname + '?' + p.toString();
+  });
 
   // 练习假人驱动：JS 周期注入 P2 按键（引擎只读 ev.code，无需引擎配合）
   const st = useSettingsStore();
