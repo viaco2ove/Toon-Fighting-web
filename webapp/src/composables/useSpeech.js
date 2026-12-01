@@ -3,6 +3,7 @@
 import { useConnStore } from '../stores/conn.js';
 import { useSettingsStore } from '../stores/settings.js';
 import { useBattleStore } from '../stores/battle.js';
+import { useSurvStore } from '../stores/surv.js';
 import { shared } from '../state/shared.js';
 
 const TF_VOICE = { p1: null, p2: null };
@@ -146,20 +147,43 @@ export function battleIntro() {
   const auto = new URLSearchParams(location.search).get('auto') === '1';
   if (st.battle.countdown === 'on') runCountdown();
   if (auto) return;   // 自动化验证不打断：跳过语音/旁白
-  agentSay('p1', 'intro');
-  agentSay('p2', 'intro');
-  if (shared.MODE === 'survival') {
-    // 生存开场白：survival.js 的 survNarr（Boss 登场白优先）
-    import('./survival.js').then(({ survNarr }) => {
-      const sintro = survNarr('intro');
-      if (sintro) setTimeout(() => showSpeech('p2', sintro), 600);
+  // 旁白文案源三态（2026-12-01）：
+  //   agent           → 后端生成角色台词（agentSay），无手写旁白
+  //   handwritten     → 手写旁白（生存=survNarr Boss/关卡白；对战/练习=mapping.versus）+ 角色台词补充
+  //   auto            → survival.json 每关 narrSource 是 agent 则走 agent，否则回落手写
+  const src = st.battle.narrSource || 'handwritten';
+  const stageCfg = shared.MODE === 'survival' ? stageNarrSource() : null;
+  const useAgent = src === 'agent' || (src === 'auto' && stageCfg === 'agent');
+  if (!useAgent) {
+    import('./survival.js').then(({ survNarr, vsNarr }) => {
+      const n = shared.MODE === 'survival' ? survNarr('intro') : vsNarr('intro');
+      if (n) setTimeout(() => showSpeech('p2', n), 600);
     });
   }
+  agentSay('p1', 'intro');
+  agentSay('p2', 'intro');
   clearInterval(battleIntro._t);
   battleIntro._t = setInterval(() => {
     if (window.__tfMatchSettled || Math.random() > 0.22) return;
     agentSay(Math.random() < 0.5 ? 'p1' : 'p2', 'random');
   }, 22000);
+}
+
+/** survival.json 每关的 narrSource（stages.N.narrSource / bosses.*.narrSource；缺省 null=跟随系统） */
+function stageNarrSource() {
+  try {
+    const surv = useSurvStore();
+    if (!surv || !surv.cfg) return null;
+    const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+    const bosses = surv.cfg.bosses || {};
+    for (const k of ['mini', 'mid', 'final']) {
+      const b = bosses[k];
+      if (b && Number(b.stage) === stage && b.narrSource) return b.narrSource;
+    }
+    const stg = surv.cfg.stages && surv.cfg.stages[String(stage)];
+    if (stg && stg.narrSource) return stg.narrSource;
+  } catch { /* 无配置 */ }
+  return null;
 }
 
 /** 开场 3-2-1（CSS 动画驱动——主线程被 wasm 卡住也按墙钟走完） */

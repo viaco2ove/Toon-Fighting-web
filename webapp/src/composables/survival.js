@@ -105,3 +105,14 @@ export function survEnemies(p1Ids) {
   }
   return picked.map((id) => ({ id }));
 }
+
+
+/** 对战/练习旁白（2026-12-01 新增）：mapping.json 的 versus 段，结构同 survival.json defaultNarration */
+export function vsNarr(kind) {
+  const pack = usePackStore();
+  const v = pack.mapping && pack.mapping.versus;
+  if (!v) return null;
+  const list = v[kind];
+  if (!Array.isArray(list) || !list.length) return null;
+  return list[Math.floor(Math.random() * list.length)];
+}

@@ -56,6 +56,11 @@ function normalizeSettings(s) {
     },
     battle: {
       speech: (s.battle && ['off', 'text', 'voice', 'backend'].includes(s.battle.speech)) ? s.battle.speech : 'text',
+      /** 旁白文案源三态（2026-12-01 用户需求）：
+       *  handwritten=手写兜底（survival.json 旁白 / mapping.versus 旁白）
+       *  agent=后端 agent 生成（/api/conn/agent/speech）
+       *  auto=跟随 survival.json 每关 narrSource（缺省回落 handwritten） */
+      narrSource: (s.battle && ['handwritten', 'agent', 'auto'].includes(s.battle.narrSource)) ? s.battle.narrSource : 'handwritten',
       countdown: s.battle && s.battle.countdown === 'off' ? 'off' : 'on',
       headAvatar: !(s.battle && s.battle.headAvatar === 'off'),
       padui: !(s.battle && s.battle.padui === false),

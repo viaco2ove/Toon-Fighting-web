@@ -196,6 +196,12 @@ function logoutHint() {
 
       <div class="stpane" :class="{ on: tab === 'battle' }" id="pane-battle">
         <div class="pane-title">战斗开场与发言</div>
+        <div class="setting-line"><label>旁白文案源</label><span class="hint">过场/结算的旁白文字来源</span>
+          <select id="st-narrsource" v-model="st.battle.narrSource" @change="st.save()">
+            <option value="handwritten">手写文案（配置文件兜底）</option>
+            <option value="agent">后端 agent 生成</option>
+            <option value="auto">跟随 survival.json 每关配置</option>
+          </select></div>
         <div class="setting-line"><label>开场发言</label><span class="hint">agent 流式生成，出错/超时自动跳过</span>
           <select id="st-speech" v-model="st.battle.speech" @change="st.save()">
             <option value="text">文字气泡</option>

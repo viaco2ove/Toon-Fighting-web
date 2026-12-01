@@ -161,9 +161,25 @@ export async function onMatchResult(winner) {
     const surv = await import('../stores/surv.js').then((m) => m.useSurvStore());
     const rec = surv.read(survStoryKey());
     const best = (rec && rec.best) || stage;
-    // 旁白（survNarr 是 Boss/关卡白优先，无配置给默认文案）
+    // 旁白（survNarr 是 Boss/关卡白优先，无配置给默认文案）；
+    // 文案源三态（2026-12-01）：agent 模式旁白走 speech 气泡（agentSay），面板用默认文案
+    const { useSettingsStore } = await import('../stores/settings.js');
+    const stg = useSettingsStore();
+    const stageCfg = (surv.cfg && (function () {
+      const bosses = surv.cfg.bosses || {};
+      for (const k of ['mini', 'mid', 'final']) {
+        const b = bosses[k];
+        if (b && Number(b.stage) === stage && b.narrSource) return b.narrSource;
+      }
+      const s2 = surv.cfg.stages && surv.cfg.stages[String(stage)];
+      return (s2 && s2.narrSource) || null;
+    })());
+    const src = stg.battle.narrSource || 'handwritten';
+    const useAgent = src === 'agent' || (src === 'auto' && stageCfg === 'agent');
     let narr = '';
-    try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
+    if (!useAgent) {
+      try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
+    }
     const end = useSurvEndStore();
     const retry = {
       mode: 'survival',
@@ -184,6 +200,11 @@ export async function onMatchResult(winner) {
         retry);
     }
     window.__tfSurvEndShown = Date.now(); // 探针观测点
+    // agent 模式：结算旁白走 speech 气泡（胜者侧发言），面板用默认文案
+    if (useAgent) {
+      const { agentSay } = await import('./useSpeech.js');
+      agentSay(winner === 1 ? 'p1' : 'p2', 'win');
+    }
     return;
   }
   // 对战 / 练习（2026-12-01 用户扩展需求：三模式统一结算面板）：
@@ -199,10 +220,22 @@ export async function onMatchResult(winner) {
     conn: q.get('conn') === '1',
     session: q.get('session') || '',
   };
-  const title = MODE === 'practice' ? (winner === 1 ? '练习结束' : '练习结束') : (winner === 1 ? '对战胜利' : '对战失利');
-  const msg = winner === 1 ? 'P1 获胜 · 可再来一局或重新选人' : winner === 2 ? 'P2 获胜' : '平局/对局中止';
+  const title = MODE === 'practice' ? '练习结束' : (winner === 1 ? '对战胜利' : '对战失利');
+  // 旁白：文案源三态——agent 模式走 speech 气泡，手写模式用 mapping.versus 旁白
+  const { useSettingsStore } = await import('../stores/settings.js');
+  const stg = useSettingsStore();
+  const useAgent = (stg.battle.narrSource || 'handwritten') === 'agent';
+  let narr = '';
+  if (!useAgent) {
+    try { narr = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
+  }
+  const msg = narr || (winner === 1 ? 'P1 获胜 · 可再来一局或重新选人' : winner === 2 ? 'P2 获胜' : '平局/对局中止');
   end.open(winner === 1 ? 'win' : 'lose', title, msg, retry);
   window.__tfSurvEndShown = Date.now(); // 探针观测点
+  if (useAgent) {
+    const { agentSay } = await import('./useSpeech.js');
+    agentSay(winner === 1 ? 'p1' : 'p2', 'win');
+  }
 }
 
 /** 装配 TF_* 信号处理器（App 挂载后调一次） */
