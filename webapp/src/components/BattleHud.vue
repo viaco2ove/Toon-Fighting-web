@@ -3,7 +3,9 @@
 // warn/keyecho/headav/ready/cover），探针零改动。数据接线在迁移后期逐块完成。
 // 生存败北三选项面板（#survend，2026-11-30 新增）：继续挑战/重新选人/放弃
 import { useSurvEndStore } from '../stores/survEnd.js';
+import { useEngErrStore } from '../stores/engErr.js';
 const survEnd = useSurvEndStore();
+const engErr = useEngErrStore();
 </script>
 
 <template>
@@ -50,6 +52,19 @@ const survEnd = useSurvEndStore();
           <button id="survend-reshuffle" @click="survEnd.reshuffle()">选 人</button>
         </div>
         <div class="hint">「{{ survEnd.kind === 'win' ? '下一局' : '继续挑战' }}」用原编队重打 · 进度已保留</div>
+      </div>
+    </div>
+    <!-- 引擎异常面板（用户设计 2026-12-02）：恢复战斗/重新选人/回主界面 -->
+    <div id="engerr" :class="{ on: engErr.on }">
+      <div class="box">
+        <div class="t" style="color:#ff7b6b">对局异常</div>
+        <div class="d" id="engerr-msg">引擎已退出（{{ engErr.reason || '原因未知' }}）· 可以恢复战斗，用原编队同关卡重开</div>
+        <div class="btns">
+          <button class="primary" id="engerr-recover" @click="engErr.recover()">恢复战斗</button>
+          <button id="engerr-reshuffle" @click="engErr.reshuffle()">重新选人</button>
+          <button id="engerr-quit" @click="engErr.giveUp()">回主界面</button>
+        </div>
+        <div class="hint">「恢复战斗」用原编队重打本局 · 生存进度已保留</div>
       </div>
     </div>
     <div id="keyecho"></div>

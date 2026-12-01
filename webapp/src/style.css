@@ -1198,3 +1198,19 @@
 #survend .btns button.primary{color:var(--gold);border-color:#4d3d12;background:linear-gradient(180deg,#1d1708,#120e05)}
 #survend .btns button.primary:hover{box-shadow:0 6px 18px rgba(255,194,51,.15);border-color:var(--gold)}
 #survend .hint{font-size:11.5px;color:#5d687a;margin-top:14px}
+
+/* 引擎异常面板（用户设计 2026-12-02）：恢复战斗/重新选人/回主界面 —— 复用 #survend 骨架 */
+#engerr{position:fixed;inset:0;z-index:79;display:none;align-items:center;justify-content:center;
+  background:rgba(4,5,8,.82);backdrop-filter:blur(3px)}
+#engerr.on{display:flex}
+#engerr .box{width:min(430px,92vw);background:var(--panel);border:1px solid rgba(255,123,107,.4);
+  border-radius:14px;padding:26px 26px 20px;text-align:center}
+#engerr .t{font-size:20px;font-weight:900;letter-spacing:.08em;color:#ff7b6b}
+#engerr .d{font-size:13px;color:var(--dim);margin-top:8px;line-height:1.7}
+#engerr .btns{display:flex;gap:10px;justify-content:center;margin-top:20px}
+#engerr .btns button{cursor:pointer;font-family:inherit;flex:1;font-size:14px;font-weight:900;letter-spacing:.14em;
+  text-indent:.14em;padding:12px 0;border-radius:10px;border:1px solid var(--line);background:#12161f;color:var(--txt);transition:.16s}
+#engerr .btns button:hover{border-color:var(--cyan);box-shadow:0 6px 18px rgba(79,195,247,.15)}
+#engerr .btns button.primary{color:var(--gold);border-color:#4d3d12;background:linear-gradient(180deg,#1d1708,#120e05)}
+#engerr .btns button.primary:hover{box-shadow:0 6px 18px rgba(255,194,51,.15);border-color:var(--gold)}
+#engerr .hint{font-size:11.5px;color:#5d687a;margin-top:14px}

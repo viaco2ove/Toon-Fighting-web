@@ -121,6 +121,11 @@ export function installWatchdog() {
     if (!engineStartedFlag) return;
     if (window.__tfMatchSettled || blackHandled || engineGoneDone) return;
     if (!window.__tfFightReady) { blackRun = 0; return; }
+    // ★ v3 修正（真机实锤：进战斗一会弹佐助加载中然后回主界面）：
+    // 回合宣告/KO 定格（rs≠2）画面本来就近乎静止 + 暗场淡入，
+    // 「静止+偏暗」在 rs≠2 是常态，不能当黑屏。只在 rs=2（战斗中）采样。
+    // rs 从 TF_TL 的 rs= 读（combatfx 每 6 帧打印，挂到 window 供这里读）。
+    if (window.__tfRs !== 2) { blackRun = 0; return; }
     const lum = canvasBright();
     if (lum < 0) { blackRun = 0; return; }         // readPixels 失效（采样不可用）不算黑屏
     // 画面还在变化（亮度变了或非纯黑）→ 引擎在动
@@ -128,9 +133,9 @@ export function installWatchdog() {
     blackLastLum = lum;
     const still = Date.now() - blackLastChange;
     if (lum < 25 && still > 2000) blackRun++; else blackRun = 0;
-    if (blackRun >= 4) {
+    if (blackRun >= 8) {   // ★ 4s（原 2s）： darken 类特效/慢镜头的余量
       blackHandled = true;
-      console.warn('[tf] FIGHT_READY 后画面持续黑且无变化（lum=' + lum.toFixed(0) + '），挂「加载中」过渡');
+      console.warn('[tf] rs=2 中画面持续黑且无变化（lum=' + lum.toFixed(0) + '），挂「加载中」过渡');
       // 盖上加载中过渡（不让玩家盯死黑屏），reload 交给 engineGone 链
       settleCleanup(true);
       window.__tfBlackAt = Date.now(); // 探针观测点
@@ -175,12 +180,31 @@ export function engineGone(reason) {
   if (engineGoneDone || !engineStartedFlag) return;
   engineGoneDone = true;
   window.__tfEngineGone = Date.now(); // 探针观测点：发生时间戳
-  setTimeout(() => {
+  setTimeout(async () => {
     if (window.__tfMatchSettled) { engineGoneDone = false; return; }
-    const warnEl = document.getElementById('warn');
-    if (warnEl) {
-      warnEl.textContent = reason + '，正在自动重启对局…';
-      warnEl.classList.add('on');
+    // ★ 用户设计（2026-12-02，md/bugs/加载中_佐助版_然后就回到了主界面.md）：
+    // 不再自动 reload 回主界面——能恢复就静默恢复战斗（同编队同关卡），
+    // 恢复过仍死/无编队快照 → 错误界面三选项（恢复战斗/重新选人/回主界面）。
+    try {
+      const { useBattleStore } = await import('../stores/battle.js');
+      const battle = useBattleStore();
+      const hasRoster = battle.roster && Array.isArray(battle.roster.p1) && battle.roster.p1.length;
+      const { useEngErrStore } = await import('../stores/engErr.js');
+      const err = useEngErrStore();
+      if (hasRoster && err.autoTries < 1) {
+        console.warn('[tf] engineGone(' + reason + ') → 静默恢复战斗 #' + (err.autoTries + 1));
+        err.recover();           // 导航重开同编队（auto=1 直启）
+        return;
+      }
+      err.open(reason, null);    // 错误界面（不再自动 reload）
+    } catch (e) {
+      // store 不可用（极端）：退回老链路保底
+      const warnEl = document.getElementById('warn');
+      if (warnEl) {
+        warnEl.textContent = reason + '，正在自动重启对局…';
+        warnEl.classList.add('on');
+      }
+      setTimeout(() => location.reload(), 1200);
     }
-    setTimeout(() => location.reload(), 1200);
-  }, 2200);}
+  }, 2200);
+}

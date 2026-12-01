@@ -50,6 +50,14 @@ export function installEngineConsoleHook() {
       dispatch('TF_OVER:', 'over');
       dispatch('TF_FIGHT:', 'fight');
       dispatch('TF_ROUND:', 'round');
+      // [v3] TF_TL 的 rs=（回合状态）透出到 window：黑屏探测器只在 rs=2（战斗中）
+      // 采样——回合宣告/KO 定格（rs!=2）画面静止+偏暗是常态，不是黑屏
+      // （真机实锤：进战斗一会弹佐助加载中然后回主界面 = 定格被误判黑屏）。
+      const tli = line.indexOf('TF_TL:');
+      if (tli !== -1) {
+        const rsM = /rs=(\d+)/.exec(line.slice(tli));
+        if (rsM) window.__tfRs = Number(rsM[1]);
+      }
     } catch { /* 信号解析失败不影响游戏 */ }
     return orig(...args);
   };

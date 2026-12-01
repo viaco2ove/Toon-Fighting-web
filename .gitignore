@@ -145,3 +145,5 @@ AGENTS.md
 CLAUDE.md
 /ikemen-fs/manifest.json
 /ikemen.wasm.orig-backup
+/ikemen.wasm.bak-.*
+/ikmen-bak/
