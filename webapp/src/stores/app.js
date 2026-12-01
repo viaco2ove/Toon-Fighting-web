@@ -48,14 +48,24 @@ export const useAppStore = defineStore('app', {
       window.__tfPackDir = () => pack.curDir;
       window.__tfConn = useConnStore();
     },
-    /** 选人屏【开始】→ 开打（SelectScreen.onFight 回调） */
+    /** 选人屏【开始】→ 开打（SelectScreen.onFight 回调）
+     *  ★ 难度：对战/练习 = 用户难度直取；生存 = 生存原难度 × 困难系数（survAiAt）
+     *  —— 徽章显示的就是这里传出去的值（= 引擎实际拿到的值） */
     beginMatchFromSelect(rs) {
-      import('../composables/beginMatch.js').then(({ beginMatch }) => {
+      import('../composables/beginMatch.js').then(async ({ beginMatch }) => {
         const battle = useBattleStore();
         battle.curP1 = rs.p1[0];
         battle.curP2 = rs.p2[0] || rs.p1[0];
         this.screen = 'battle';
-        beginMatch(rs.p1, rs.p2, this.selDifficulty());
+        let ai = this.selDifficulty();
+        if (shared.MODE === 'survival') {
+          try {
+            const { survAiAt } = await import('../composables/survival.js');
+            const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+            ai = survAiAt(stage);
+          } catch { /* 走用户难度兜底 */ }
+        }
+        beginMatch(rs.p1, rs.p2, ai);
       });
     },
     /** 主界面模式按钮 / 顶栏页签 → 进选人屏（生存有进度先弹窗） */

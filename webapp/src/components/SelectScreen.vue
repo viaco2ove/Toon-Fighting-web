@@ -13,10 +13,13 @@ import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.j
 import * as survProg from '../composables/survivalProgress.js';
 import { useSurvPickStore } from '../stores/survPick.js';
 import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
+import { useImgSrcMap } from '../composables/useImgSrc.js';
 import { padOn } from '../composables/usePadJoy.js';
 
 const app = useAppStore();
 const sel = useSelectStore();
+// 原生 APK：<img src="/api/..."> 不过 fetch 劫持 → 必须先 fetch→blob→objectURL
+const imgSrc = useImgSrcMap();
 const st = useSettingsStore();
 const surv = useSurvStore();
 const sp = useSurvPickStore();
@@ -299,19 +302,23 @@ function figChain(e) {
   return ['/api/pose/' + encodeURIComponent(e.id) + q, mugPortraitUrl(e.id)];
 }
 function faceErr(e, ev) {
-  const chain = avaChain(e);
   const img = ev.target;
+  // 原生 APK：blob 解析完成前 src 是空的，error 事件不代表真的加载失败
+  if (!img.getAttribute('src')) return;
+  const chain = avaChain(e);
   const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
   const next = cur + 1;
-  if (next < chain.length) { img.dataset.ci = String(next); img.src = chain[next]; }
+  // 退级时也要走 imgSrc.get：原生 APK 下裸 src 不过 fetch 劫持 → 又会 404
+  if (next < chain.length) { img.dataset.ci = String(next); img.src = imgSrc.get(chain[next]); }
   else img.style.display = 'none'; // 全挂：隐藏不破图（界面永不出现红叉）
 }
 function figErr(e, ev) {
-  const chain = figChain(e);
   const img = ev.target;
+  if (!img.getAttribute('src')) return;
+  const chain = figChain(e);
   const cur = img.dataset.ci ? Number(img.dataset.ci) : 0;
   const next = cur + 1;
-  if (next < chain.length) { img.dataset.ci = String(next); img.src = chain[next]; }
+  if (next < chain.length) { img.dataset.ci = String(next); img.src = imgSrc.get(chain[next]); }
   else img.style.display = 'none';
 }
 
@@ -396,7 +403,7 @@ watch(survBarText, () => {
             <div v-for="i in sel.teamSize" :key="'s1-' + i" class="slot" :class="{ on: slotOn(1, i - 1) }"
               :data-side="1" :data-idx="i - 1" @click="act(1, i - 1)">
               <span v-if="slotEntry(1, i - 1)" class="od">{{ i }}</span>
-              <div class="th"><img v-if="slotEntry(1, i - 1)" :src="avaChain(slotEntry(1, i - 1))[0] || ''" alt="" @error="faceErr(slotEntry(1, i - 1), $event)"><span v-else>?</span></div>
+              <div class="th"><img v-if="slotEntry(1, i - 1)" :src="imgSrc.get(avaChain(slotEntry(1, i - 1))[0])" alt="" @error="faceErr(slotEntry(1, i - 1), $event)"><span v-else>?</span></div>
               <span class="lb">{{ slotEntry(1, i - 1) ? slotEntry(1, i - 1).r : 'P' + i + ' 空位' }}</span>
             </div>
           </div>
@@ -438,8 +445,8 @@ watch(survBarText, () => {
             <button v-for="e in pageItems" :key="e.key" class="k" :class="{ sel: curKey === e.key }" :data-r="e.key" @click="pick(e.key)">
               <span v-if="sel.slots.p1.indexOf(e.key) >= 0" class="ord">{{ sel.slots.p1.indexOf(e.key) + 1 }}</span>
               <!-- 头像三级链（旧 l.4094-4097）：会话 avatarPath → 原型 t_*.webp → MUGEN /api/portrait -->
-              <img class="face" :class="{ ava: !!avaChain(e).length }" :src="avaChain(e)[0] || ''" alt="" @error="faceErr(e, $event)">
-              <div class="fig"><img :src="figChain(e)[0] || ''" alt="" @error="figErr(e, $event)"></div>
+              <img class="face" :class="{ ava: !!avaChain(e).length }" :src="imgSrc.get(avaChain(e)[0])" alt="" @error="faceErr(e, $event)">
+              <div class="fig"><img :src="imgSrc.get(figChain(e)[0])" alt="" @error="figErr(e, $event)"></div>
               <span class="nm">{{ e.r }}</span>
               <span class="sub"><em>{{ e.id }}</em></span>
             </button>
@@ -452,7 +459,7 @@ watch(survBarText, () => {
             <div v-for="i in sel.teamSize" :key="'s2-' + i" class="slot" :class="{ on: slotOn(2, i - 1) }"
               :data-side="2" :data-idx="i - 1" @click="act(2, i - 1)">
               <span v-if="slotEntry(2, i - 1)" class="od">{{ i }}</span>
-              <div class="th"><img v-if="slotEntry(2, i - 1)" :src="avaChain(slotEntry(2, i - 1))[0] || ''" alt="" @error="faceErr(slotEntry(2, i - 1), $event)"><span v-else>?</span></div>
+              <div class="th"><img v-if="slotEntry(2, i - 1)" :src="imgSrc.get(avaChain(slotEntry(2, i - 1))[0])" alt="" @error="faceErr(slotEntry(2, i - 1), $event)"><span v-else>?</span></div>
               <span class="lb">{{ slotEntry(2, i - 1) ? slotEntry(2, i - 1).r : 'P' + i + ' 空位' }}</span>
             </div>
           </div>
@@ -480,7 +487,8 @@ watch(survBarText, () => {
       <div class="foot">
         <div class="namebar" id="bar1" v-html="bar1"></div>
         <div class="namebar" id="bar2" v-html="bar2"></div>
-        <div class="diff" id="difficulty" v-show="!survival"><b>难度</b>
+        <!-- ★ 困难度 v3：生存模式也显示难度（困难系数要乘用户难度），并提示公式 -->
+        <div class="diff" id="difficulty"><b>难度</b>
           <select id="ai-sel" :value="String(st.battle.difficulty)"
             @change="st.battle.difficulty = Number($event.target.value); st.save()">
             <option value="1">简单(1)</option>
@@ -488,6 +496,7 @@ watch(survBarText, () => {
             <option value="6">困难(6)</option>
             <option value="8">地狱(8)</option>
           </select>
+          <i v-if="survival" class="diff-tip" title="生存难度 = 关卡难度 × 困难系数(简单0.3/一般0.5/困难1/地狱1.5)">生存=关卡×系数</i>
         </div>
         <button id="btn-fight" :disabled="sel.phase !== 3" @click="onFight">{{ sel.phase === 3 ? '开 始' : '待 确 定' }}</button>
       </div>

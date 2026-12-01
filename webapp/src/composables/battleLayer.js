@@ -6,6 +6,7 @@ import { useConnStore } from '../stores/conn.js';
 import { useBattleStore } from '../stores/battle.js';
 import { usePackStore } from '../stores/pack.js';
 import { MUGEN } from './useSelectLogic.js';
+import { hydrateImgSrcs } from './useImgSrc.js';
 
 let matchSettled = false;
 let settleCleanupDone = false;
@@ -28,15 +29,30 @@ export function showAIBadge(v) {
 /** facebar（旧 l.6516 faceInfo + l.6538 renderFacebar 平移）：
  *  glyph = 故事角色首字 + toonflow 头像（/api/role-avatar，webp 动图）
  *  muglyph = MUGEN 实体头像（/api/portrait，静态 png）
- *  两层叠在一起，头像挂了就盖住首字，挂了露出首字 —— 永不破图。 */
+ *  两层叠在一起，头像挂了就盖住首字，挂了露出首字 —— 永不破图。
+ *
+ *  ★ 2026-12-01 修复（用户实测：战斗里 P2 的名字/头像与选人屏选的不一致）：
+ *    原来 P1/P2 的**名字与故事头像**是按 conn.roster.storyChars 的 `side` 查的
+ *    （故事绑定时预先分好的 p1/p2），而**实际开打的角色**是选人屏当场选的。
+ *    两者不是一回事 → 选人屏选了 A，战斗里显示 B 的名字和 B 的头像。
+ *    改成：按 battle.curP1/curP2（= 实际开打的那个）反查故事角色，
+ *    查不到就用 charMeta.displayName + /api/portrait 兜底。
+ */
 function faceInfo(side) {
   const conn = useConnStore();
   const battle = useBattleStore();
   const pack = usePackStore();
   const key = side === 'p1' ? 'p1' : 'p2';
-  const c = conn.roster && conn.roster.storyChars ? conn.roster.storyChars.find((x) => x.side === key) : null;
   const charId = side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || '');
+  const storyChars = (conn.roster && conn.roster.storyChars) || [];
+  // ★ 按【实际开打的 charId】反查故事角色，不再按 side 查
+  const c = storyChars.find((x) => x.charId === charId) || null;
+  // 名字优先级：故事角色名 → charMeta.displayName → MUGEN 中文名 → 实体 id
+  const meta = pack.charMeta && pack.charMeta[charId];
   const m = MUGEN[charId] || { glyph: (charId || '?').slice(0, 1), cn: charId, tag: '' };
+  const dispName = c ? c.name
+    : (meta && meta.displayName) ? meta.displayName
+      : (m.cn !== charId ? m.cn : charId);
   const roleMeta = c ? ((conn.storyRoles || []).find((r) => r.name === c.name) || c) : null;
   let roleSrc = '';
   if (roleMeta && roleMeta.avatarPath) {
@@ -47,15 +63,20 @@ function faceInfo(side) {
   const pq = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
   const mugSrc = charId ? '/api/portrait/' + encodeURIComponent(charId) + pq : '';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) =>
-    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    ({ '&': '&amp;', '<': '&lt;', '"': '&quot;', "'": '&#39;' }[ch]));
   return {
-    glyph: esc(c ? c.name.slice(0, 1) : m.glyph) +
-      (roleSrc ? '<img src="' + esc(roleSrc) + '" alt="" onerror="this.remove()">' : ''),
-    muglyph: esc(m.glyph) +
-      (mugSrc ? '<img src="' + esc(mugSrc) + '" alt="" onerror="this.remove()">' : ''),
-    name: c ? c.name : (m.cn || charId),
-    job: c && c.profession ? c.profession : (m.tag || ''),
-    ent: (side === 'p1' ? 'P1' : 'P2') + ' · ' + (charId || '?') + (m.cn ? '（' + m.cn + '）' : ''),
+    // data-src + hydrateImgSrcs：原生 APK 下 <img src> 不过 fetch 劫持，
+    // 先挂 data-src，由 hydrateImgSrcs 解析成 blob URL 再写回 src
+    glyph: esc(dispName.slice(0, 1)) +
+      (roleSrc ? '<img data-src="' + esc(roleSrc) + '" alt="" onerror="this.remove()">' : ''),
+    muglyph: esc(dispName.slice(0, 1)) +
+      (mugSrc ? '<img data-src="' + esc(mugSrc) + '" alt="" onerror="this.remove()">' : ''),
+    name: dispName,
+    job: (c && c.profession) ? c.profession
+      : (meta && meta.profession) ? meta.profession
+        : (m.tag || ''),
+    ent: (side === 'p1' ? 'P1' : 'P2') + ' · ' + (charId || '?') +
+      (dispName && dispName !== charId ? '（' + dispName + '）' : ''),
     rec: c ? c.win + '胜 ' + c.lose + '负' : '',
   };
 }
@@ -73,6 +94,8 @@ export function renderFacebar(p1Id, p2Id) {
     '</div>';
   el.innerHTML = mk(a, 'p1') + mk(b, 'p2');
   el.classList.add('on');
+  // 原生 APK：<img src="/api/..."> 不过 fetch 劫持 → 插入后逐个换成 blob URL
+  hydrateImgSrcs(el);
 }
 
 export function showResult(msg, winnerSide) {

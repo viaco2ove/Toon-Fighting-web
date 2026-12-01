@@ -72,6 +72,15 @@ export const usePackStore = defineStore('pack', {
       this.mounted = dir;
       if (r.defs && typeof r.defs === 'object') this.packDefs = r.defs;
       if (Array.isArray(r.pool)) this.packChars = r.pool.slice();
+      // mapping.json / roster.json（旧 l.1988-1992 口径）：旁白（versus 段）、
+      // charPool、roster 职业条目都从这里来 —— 迁移漏项（2026-12-01 实锤：
+      // mapping 永远 null → 泛技能/旁白/绑定职业标签全部退化）
+      try {
+        const m = await fetch('/api/packs/' + encodeURIComponent(dir), { signal: AbortSignal.timeout(8000) }).then((x) => x.json());
+        const meta = m && m.ok ? m.meta : null;
+        this.mapping = meta && meta.mapping ? meta.mapping : null;
+        this.roster = meta && meta.roster ? meta.roster : null;
+      } catch { this.mapping = null; this.roster = null; }
       return { ok: true, count: Object.keys(r.files).length };
     },
   },

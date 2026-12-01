@@ -32,6 +32,9 @@ export function buildPool() {
       job: c.profession || '', desc: c.description || '',
       ava: c.avatarPath || null, player: c.roleType === 'player',
       kf: c.keyframeMode || 'none',
+      // ★ 2026-12-01：带上故事里的 side/p1p2 归属 —— 选人屏默认预填与
+      //   facebar 展示都靠它对齐（战斗里 P2 与选人屏选的不一致，见 battleLayer.faceInfo）
+      side: c.side || '', storyName: c.name,
     }));
   } else {
     sel.pool = packCharPool().map((id) => {

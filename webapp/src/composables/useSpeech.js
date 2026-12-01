@@ -3,6 +3,7 @@
 import { useConnStore } from '../stores/conn.js';
 import { useSettingsStore } from '../stores/settings.js';
 import { useBattleStore } from '../stores/battle.js';
+import { usePackStore } from '../stores/pack.js';
 import { useSurvStore } from '../stores/surv.js';
 import { shared } from '../state/shared.js';
 
@@ -15,9 +16,18 @@ export function showSpeech(side, text, stream) {
   const line = document.createElement('div');
   line.className = 'line ' + side;
   const conn = useConnStore();
-  const c = conn.roster && conn.roster.storyChars.find((x) => x.side === side);
+  const battle = useBattleStore();
+  const pack = usePackStore();
+  // ★ 2026-12-01：按【实际开打的 charId】反查名字，不再按 roster 的 side 查
+  //   （选人屏选的 P2 与故事预设的 P2 可能不是同一个角色）
+  const charId = side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || '');
+  const storyChars = (conn.roster && conn.roster.storyChars) || [];
+  const c = storyChars.find((x) => x.charId === charId) || null;
+  const meta = pack.charMeta && charId ? pack.charMeta[charId] : null;
   const b = document.createElement('b');
-  b.textContent = c ? c.name : (side === 'p1' ? 'P1' : 'P2');
+  b.textContent = c ? c.name
+    : (meta && meta.displayName) ? meta.displayName
+      : (side === 'p1' ? 'P1' : 'P2');
   const span = document.createElement('span');
   line.appendChild(b); line.appendChild(span);
   speechEl.classList.add('on');
@@ -64,7 +74,11 @@ export async function agentSay(side, kind) {
     const conn = useConnStore();
     const st = useSettingsStore();
     if (!conn.on || st.battle.speech === 'off' || !conn.roster) return;
-    const c = conn.roster.storyChars.find((x) => x.side === side);
+    // ★ 2026-12-01：同样按【实际开打的 charId】反查（与 showSpeech 同一口径）
+    const battle = useBattleStore();
+    const charId = side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || '');
+    const storyChars = (conn.roster && conn.roster.storyChars) || [];
+    const c = storyChars.find((x) => x.charId === charId) || null;
     if (!c) return;
     const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
     const r = await fetch('/api/conn/agent/speech', {

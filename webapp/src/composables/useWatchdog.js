@@ -33,6 +33,13 @@ export function installWatchdog() {
   window.addEventListener('focus', () => setCover(false));
   const coverEl = document.getElementById('cover');
   if (coverEl) coverEl.addEventListener('click', () => { setCover(false); window.focus(); });
+  // 遮罩自愈：页面在后台时 window.focus 事件不会来（浏览器直接降频、渲染卡住），
+  // 用户/自动化一旦产生任何输入就应当立刻关掉遮罩 —— 否则遮罩会永久挡住整页，
+  // 所有点击都落在 #cover 上（2026-12-01 浏览器自动化实测：Agent Window 在后台
+  // → visibilitychange 开遮罩 → 页面 1fps → click 全超时）。
+  const dismissCover = () => { if (coverOn) { setCover(false); window.focus(); } };
+  document.addEventListener('pointerdown', dismissCover, true);
+  document.addEventListener('keydown', dismissCover, true);
 
   // ---- 按键回显 + 焦点自检 ----
   const P1_ACTION_DESC = {

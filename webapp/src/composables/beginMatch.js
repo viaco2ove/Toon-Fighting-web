@@ -13,10 +13,13 @@ import { engineGone as watchdogEngineGone } from './useWatchdog.js';
 // 运行时拿到 undefined → await 链静默断掉（无异常、无日志，最难查的一类坑）
 import { renderFacebar, showAIBadge } from './battleLayer.js';
 import { renderSkills } from './useMoves.js';
+import { preloadSpellImgs } from './useSkillFx.js';
 import { applyPad, setPadEngineStarted } from './usePadJoy.js';
 
-/** buildEngineArgv（旧 l.6951-7001 原样）：turns 摊命 / 奇偶分边 / def 路径解析 */
-export function buildEngineArgv(p1List, p2List, aiVal) {
+/** buildEngineArgv（旧 l.6951-7001 原样）：turns 摊命 / 奇偶分边 / def 路径解析
+ *  p1Ai：P1 的 AI 难度。默认 0（P1 人控）；传 >0 则 P1 也由引擎 AI 接管（双 AI 对打）。
+ *        引擎原生支持 -p1.ai（select_params.go 逐角色解析），无需改引擎。 */
+export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
   const MODE = shared.MODE;
   const pack = usePackStore();
   const q = new URLSearchParams(location.search);
@@ -40,7 +43,8 @@ export function buildEngineArgv(p1List, p2List, aiVal) {
     return 'chars/' + charId + '/' + charId + '.def';
   }
   const argv = ['ikemen', '-config', 'save/user-config.ini'];
-  P1.forEach((c, i) => argv.push('-p' + N1[i], charDefPath(c), '-p' + N1[i] + '.ai', '0'));
+  const p1AiVal = Number(p1Ai) || 0;
+  P1.forEach((c, i) => argv.push('-p' + N1[i], charDefPath(c), '-p' + N1[i] + '.ai', String(p1AiVal)));
   P2.forEach((c, i) => argv.push('-p' + N2[i], charDefPath(c), '-p' + N2[i] + '.ai', String(aiVal)));
   if (kof) argv.push('-tmode1', '2', '-tmode2', '2');
   else {
@@ -54,15 +58,23 @@ export function buildEngineArgv(p1List, p2List, aiVal) {
 }
 
 /** beginMatch：清信号 → argv → startEngine → 自愈链挂钩 → HUD 渲染 */
-export async function beginMatch(p1List, p2List, aiVal) {
+export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   const battle = useBattleStore();
   const pack = usePackStore();
   battle.settled = false;
   battle.rannScore = { 1: 0, 2: 0 };
   battle.curP1 = p1List[0];
   battle.curP2 = p2List[0] || p1List[0];
+  // 本局编队快照：结算面板「继续挑战/下一局」按这个重打。
+  // 选人屏开打时 URL 没有 p1/p2 参数，靠 URL 反查只会拿到空串（2026-12-01 bug2 根因）。
+  battle.setRoster({
+    mode: shared.MODE,
+    ai: aiVal,
+    p1: (p1List || []).slice(),
+    p2: (p2List || []).slice(),
+  });
 
-  const argv = buildEngineArgv(p1List, p2List, aiVal);
+  const argv = buildEngineArgv(p1List, p2List, aiVal, p1Ai);
   window.__tfArgv = argv; // 探针观测点
 
   // HUD：头像条 + AI 徽章 + 技能条 + 菜单/换人工具条（旧 startEngine 的 render 连）
@@ -72,6 +84,9 @@ export async function beginMatch(p1List, p2List, aiVal) {
   setWatchdogEngineStarted(true); // fps/冻结看门狗 + engineGone 自愈链的启动闸（迁移漏项）
   window.__tfEngineStarted = true;   // 技能条点击判据
   renderSkills();
+  // spells 法阵图标预热（26x26 PNG，异步解码）：
+  // 不预热的话第一次出招时 Image 还没 complete → orb 球体整场没有图标
+  preloadSpellImgs();
   applyPad();
   // 加载中遮罩（旧 l.7048-7049 口径）：进战斗加载 = 默认形态（进度条+强尼），
   // 二阶段（stage2 佐助）只在结算过渡用 —— 迁移漏项（2026-12-01 用户报「加载中界面没了」）

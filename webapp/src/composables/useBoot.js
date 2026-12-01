@@ -127,7 +127,13 @@ async function autoStart(q) {
     await beginMatch(p1, p2, ai);
     return;
   }
-  const p1 = q.get('p1') || 'Lin';
-  const p2 = q.get('p2') || 'Hinako';
-  await beginMatch([p1], [p2], a === null ? 0 : Number(a));
+  // 对战/练习：编队可能 1~3 人（p1/p1a/p1b + p2/p2a/p2b）
+  // —— 漏读 a/b 段会让「3v3 重打」退化成 1v1（2026-12-01 bug2 修复）
+  const team1 = [q.get('p1'), q.get('p1a'), q.get('p1b')].filter(Boolean);
+  const team2 = [q.get('p2'), q.get('p2a'), q.get('p2b')].filter(Boolean);
+  const p1 = team1.length ? team1 : ['Lin'];
+  const p2 = team2.length ? team2 : ['Hinako'];
+  // ?ai1= 为 P1 的 AI 难度（默认 0 = P1 人控）；供「双 AI 对打」难度实测用。
+  const a1 = q.get('ai1');
+  await beginMatch(p1, p2, a === null ? 0 : Number(a), a1 === null ? 0 : Number(a1));
 }

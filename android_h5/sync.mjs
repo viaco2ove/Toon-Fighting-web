@@ -48,7 +48,15 @@ function copy(src, dest) {
 
 for (const f of rootFiles) {
   const src = path.join(root, f);
-  if (!fs.existsSync(src)) { console.error('缺少 ' + f + ' —— 在项目根找不到，先补齐再同步'); process.exit(1); }
+  // Vue 迁移后根 index.html 不再存在（入口在 dist/），此处跳过缺失的 index.html；
+  // 其余必需文件（vfs/wasm/ff-decode 等）仍然硬失败。
+  if (!fs.existsSync(src)) {
+    if (f === 'index.html' && fs.existsSync(path.join(root, 'dist', 'index.html'))) {
+      console.log('[sync] 跳过根 index.html（Vue dist 入口模式）');
+      continue;
+    }
+    console.error('缺少 ' + f + ' —— 在项目根找不到，先补齐再同步'); process.exit(1);
+  }
   copy(src, path.join(www, f));
 }
 copy(path.join(root, 'ikemen-fs'), path.join(www, 'ikemen-fs'));

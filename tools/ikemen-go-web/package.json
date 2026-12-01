@@ -42,15 +42,16 @@
   "artifacts": {
     "wasm": {
       "path": "ikemen.wasm",
-      "bytes": 24579697,
-      "sha256": "b45ebd86bc8621b647fc47b464cb7eca80800666c8c16c8d7dafdd72a0805752",
+      "bytes": 24579704,
+      "sha256": "5ba93f105ef82f70673ff637bc5dc277109c58a2c688f7b0caf829b0ec047b58",
       "role": "项目根 = 线上引擎（进 APK，android_h5/sync.mjs 的 rootFiles）",
-      "builtAt": "2026-11-30T06:52:17.137Z"
+      "builtAt": "2026-12-01T14:44:09+08:00",
+      "note": "v2：作弊概率改为平方曲线（level1 0.37% / level8 19.4%）；旧版 b45ebd86…（作弊 8.6%）已作废"
     },
     "built": {
       "path": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm",
-      "bytes": 24579697,
-      "sha256": "b45ebd86bc8621b647fc47b464cb7eca80800666c8c16c8d7dafdd72a0805752",
+      "bytes": 24579704,
+      "sha256": "5ba93f105ef82f70673ff637bc5dc277109c58a2c688f7b0caf829b0ec047b58",
       "stamp": "../Toon-WebMUGEN-2.0/ikemen-go-web/bin/ikemen-v2.wasm.build.txt"
     },
     "backup": {
@@ -73,7 +74,7 @@
       {
         "file": "patches/src__char.go",
         "target": "src/char.go",
-        "scope": "AI 难度②：作弊出招概率（原版 level1 1.5%→level8 11.1% → level1 8.6%→level8 42.9%）"
+        "scope": "AI 难度②：作弊出招概率（原版 level1 1.5%→level8 11.1% → level1 0.37%→level8 19.4%，平方曲线）"
       }
     ],
     "note": "按键频率的 level 曲线也已在 patches/src__input.go 内（level1 约 3.6x 稀疏，level8 不变）"

@@ -14,5 +14,13 @@ export const useBattleStore = defineStore('battle', {
     /** 当前上场角色（curP1/curP2，菜单/换人重打按这取实体） */
     curP1: null,
     curP2: null,
+    /** 本局真实编队快照（结算面板「继续挑战/下一局」按这个重打）
+     *  —— 不能从 URL 反查：选人屏开打时 URL 里根本没有 p1/p2 参数，
+     *  反查只会拿到空串 → 重打变成兜底角色（2026-12-01 用户实锤 bug2） */
+    roster: null,
   }),
+  actions: {
+    /** 记录本局编队（beginMatch 调用） */
+    setRoster(r) { this.roster = r || null; },
+  },
 });

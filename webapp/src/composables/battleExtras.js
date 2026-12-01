@@ -5,21 +5,28 @@ import { useConnStore } from '../stores/conn.js';
 import { useBattleStore } from '../stores/battle.js';
 import { usePackStore } from '../stores/pack.js';
 import { useSettingsStore } from '../stores/settings.js';
+import { resolveImgSrc } from './useImgSrc.js';
 
 // ---- headav：坐标包（游戏像素）→ CSS 像素换算（contain-fit） ----
-const headPos = { 1: null, 2: null };
+// headPos 导出：combatCast（近程/弹道伤害判定）读引擎实时坐标用
+export const headPos = { 1: null, 2: null };
 const headCam = { zoom: 1, gw: 320, gh: 240 };
+/** 游戏像素/米 与 胸口抬升（旧 l.5477-5478 口径，combatCast 判定用） */
+export const PX_PER_M = 55;
+export const CHEST_LIFT = 46;
 
 /** 头像 URL 链（旧 l.6516 faceInfo 口径）：
  *  toonflow 故事角色 → /api/role-avatar（webp 动图）→ MUGEN /api/portrait（静态 png）
- *  OSS 相对路径必须包代理（直接 <img src> 打本站 404，2026-12-01 实锤） */
+ *  OSS 相对路径必须包代理（直接 <img src> 打本站 404，2026-12-01 实锤）
+ *  ★ 2026-12-01：按【实际开打的 charId】反查故事角色，不再按 roster 的 side 查
+ *    （选人屏选的 P2 与故事预设的 P2 不是一回事，见 battleLayer.faceInfo 注释） */
 export function faceSrcFor(side) {
   const conn = useConnStore();
   const battle = useBattleStore();
   const pack = usePackStore();
-  const key = side === 1 ? 'p1' : 'p2';
-  const c = conn.roster && conn.roster.storyChars ? conn.roster.storyChars.find((x) => x.side === key) : null;
   const charId = side === 1 ? (battle.curP1 || '') : (battle.curP2 || '');
+  const storyChars = (conn.roster && conn.roster.storyChars) || [];
+  const c = storyChars.find((x) => x.charId === charId) || null;
   const roleMeta = c ? ((conn.storyRoles || []).find((r) => r.name === c.name) || c) : null;
   let src = null;
   if (roleMeta && roleMeta.avatarPath) {
@@ -83,7 +90,12 @@ export function layoutHeadAvatars() {
     node.style.top = Math.round(sc.oy + p.y * sc.sy - 102 * sc.sy) + 'px';
     const img = node.querySelector('img');
     const src = faceSrcFor(side);
-    if (src && (!img.src || !img.src.endsWith(src))) img.src = src;
+    // 原生 APK：<img src="/api/..."> 不过 fetch 劫持 → 必须先解析成 blob URL
+    if (src && (!img.src || !img.src.endsWith(src))) {
+      resolveImgSrc(src).then((s) => {
+        if (s && img.isConnected) img.src = s;
+      });
+    }
   }
   el.classList.add('on');
 }

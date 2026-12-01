@@ -5,6 +5,11 @@ import { useConnStore } from '../stores/conn.js';
 import { usePackStore } from '../stores/pack.js';
 import { useSettingsStore } from '../stores/settings.js';
 import { useSelectStore } from '../stores/select.js';
+// ★ 最终 AI 等级唯一真相来源在 survival.js（含 boss.ai / aiCfg / 困难系数），
+//   这里静态转发，保持同名 API，避免两份实现漂移。
+import { survAiAt, survAiNow } from './survival.js';
+
+export { survAiAt, survAiNow };
 
 /** 当前故事分片 key（探针口径：会话优先/资产集兜底/default） */
 export function survStoryKey() {
@@ -27,28 +32,6 @@ export function survProgress() {
   const rec = surv.read(survStoryKey());
   if (!rec || !rec.stage || rec.stage < 2) return null;
   return rec;
-}
-
-/** survAiAt：难度乘法系数（简单0.3/一般0.5/困难1/地狱1.5），下限钳 1 */
-export function survAiAt(stage) {
-  const surv = useSurvStore();
-  const settings = useSettingsStore();
-  const cfg = surv.cfg;
-  const DIFF_MULT = { 1: 0.3, 3: 0.5, 6: 1, 8: 1.5 };
-  const mult = DIFF_MULT[settings.battle.difficulty || 3] !== undefined
-    ? DIFF_MULT[settings.battle.difficulty || 3] : 1;
-  const clampAi = (v) => Math.max(1, Math.min(8, Math.round(v * mult)));
-  const q = new URLSearchParams(location.search);
-  const base = cfg
-    ? Number((cfg.ai && cfg.ai.start) ?? q.get('ai') ?? 1)
-    : Number(q.get('ai') || 3);
-  const step = (cfg && cfg.ai && Number(cfg.step)) || 1;
-  const max = (cfg && cfg.ai && cfg.ai.max) || 8;
-  return clampAi(Math.min(max, base + step * (stage - 1)));
-}
-
-export function survAiNow() {
-  return survAiAt(Number(new URLSearchParams(location.search).get('stage') || 1));
 }
 
 /** 记录进度（beginMatch 认起点 / 胜利 +1） */

@@ -1903,6 +1903,10 @@ func (c *Command) GreaterCheckFail(i int, ibuf *InputBuffer) bool {
 
 type AiInput struct {
 	dir, dirt, at, bt, ct, xt, yt, zt, st, dt, wt, mt int32
+	// [overlay v3] 决策层状态（tfDecide 专用）
+	tfCd      int32 // 下次允许掷骰进攻的 GameTime
+	tfCombo   int32 // 剩余连击段数
+	tfComboAt int32 // 下一连击段的帧时间
 }
 
 func (ai *AiInput) Buttons() [14]bool {
@@ -1914,8 +1918,169 @@ func (ai *AiInput) Buttons() [14]bool {
 	}
 }
 
+// ---- [overlay v3] AI 决策层（2026-12-01）----
+// 设计文档：md/curdesign/ai格斗设计/游戏设定/困难度_v3.md
+// 引擎原生 AI 是纯随机按键机，level 只控制按键密度（2 倍跨度），
+// 图片识别实测：简单档(1) 20~25s 就能用 10 连击打死站桩玩家。
+// v3 把「攻击意愿」从 level 推导：难度越高越主动，而不是只按得越快。
+//   level=1 简单：aggression=0 不主动靠近 + 平均约 27s 才出手一次
+//                → 打不到站桩玩家（60s 0 伤害的机制性保证）
+//   level=8 地狱：0.4s 连击 + 主动压制 + 概率防御 → 数秒击杀
+// level<=0（练习假人 / aiLevelAllowed 不通过）走引擎原版随机逻辑。
+
+const (
+	tfClosePx = 80.0  // 贴身
+	tfReachPx = 110.0 // 尝试出招的最大距离
+)
+
+type tfAIProfile struct {
+	attackCooldown int32   // 两次进攻的最小间隔（帧）
+	attackChance   float32 // 冷却结束那帧发起进攻的概率
+	aggression     float32 // 主动接近对手的倾向 0..1
+	blockChance    float32 // 对手出招时按后方向防御的概率
+	comboLen       int32   // 单次进攻的连击段数
+	idleJitter     float32 // 待机时随机微晃的概率
+}
+
+// 难度 → 决策参数（线性插值 level 1..8 → t 0..1）
+func tfProfile(level float32) tfAIProfile {
+	t := (level - 1) / 7.0
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	return tfAIProfile{
+		attackCooldown: int32(240 - 218*t), // 240帧(4s) → 22帧(0.37s)
+		attackChance:   0.15 + 0.75*t,      // 0.15 → 0.90
+		aggression:     t,                  // 0 → 1
+		blockChance:    0.6 * t,            // 0 → 0.6
+		comboLen:       1 + int32(4*t+0.5), // 1 → 5
+		idleJitter:     0.05 + 0.45*t,
+	}
+}
+
+// 最近的、活着的对方根角色（跨 turns/simul 通用）
+func tfOpponent(self *Char) *Char {
+	var best *Char
+	bestD := float32(1e18)
+	for pn := 0; pn < MaxPlayerNo; pn++ {
+		for _, c := range sys.chars[pn] {
+			if c == nil || !c.alive() || c.helperIndex != 0 || c.teamside == self.teamside {
+				continue
+			}
+			dx := c.pos[0] - self.pos[0]
+			dy := c.pos[1] - self.pos[1]
+			d := dx*dx + dy*dy
+			if d < bestD {
+				bestD = d
+				best = c
+			}
+		}
+	}
+	return best
+}
+
+func (ai *AiInput) tfReleaseAttacks() {
+	ai.at, ai.bt, ai.ct, ai.xt, ai.yt, ai.zt = 0, 0, 0, 0, 0, 0
+}
+
+// 随机挑一个攻击键按 dur 帧（不同角色包接线的键不同，随机覆盖）
+func (ai *AiInput) tfPress(dur int32) {
+	switch Rand(0, 5) {
+	case 0:
+		ai.at = dur
+	case 1:
+		ai.bt = dur
+	case 2:
+		ai.ct = dur
+	case 3:
+		ai.xt = dur
+	case 4:
+		ai.yt = dur
+	default:
+		ai.zt = dur
+	}
+}
+
+func (ai *AiInput) tfMoveToward(dir int32) {
+	ai.dir = dir
+	ai.dirt = 2
+}
+
+func (ai *AiInput) tfStopMove() {
+	ai.dirt = 0
+}
+
+// 返回 true = 本帧输入已由决策层接管（Update 直接 return，不走随机 jam）
+// 决策优先级：防御 > 进攻连击 > 移动接近 > 待机
+func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
+	p := tfProfile(level)
+	now := sys.gameTime()
+	// 每帧先松开攻击键；方向按本帧意图重设（决策模式不做 jam 递减，直接赋值）
+	ai.tfReleaseAttacks()
+	opp := tfOpponent(ch)
+	if opp == nil {
+		// 没有活着的对手：待机微晃
+		if RandF32(0, 1) < p.idleJitter {
+			ai.tfMoveToward(Rand(0, 7))
+		} else {
+			ai.tfStopMove()
+		}
+		return true
+	}
+	dx := opp.pos[0] - ch.pos[0]
+	adx := dx
+	if adx < 0 {
+		adx = -adx
+	}
+	toward, away := int32(2), int32(6) // 2=R, 6=L（0=U 1=UR 2=R 3=DR 4=D 5=DL 6=L 7=UL）
+	if dx < 0 {
+		toward, away = away, toward
+	}
+	// ① 防御：对手正在攻击且在威胁距离 → 按住后方向（MUGEN 后防机制）
+	if opp.ss.moveType == MT_A && adx < 160 && RandF32(0, 1) < p.blockChance {
+		ai.tfMoveToward(away)
+		ai.dirt = 10
+		return true
+	}
+	// ② 进攻：冷却结束掷骰一次；命中则在攻击距离内按连击段数出拳
+	if now >= ai.tfCd {
+		ai.tfCd = now + p.attackCooldown
+		if RandF32(0, 1) < p.attackChance {
+			ai.tfCombo = p.comboLen
+			ai.tfComboAt = now
+		}
+	}
+	if ai.tfCombo > 0 {
+		if now > ai.tfComboAt+90 { // 迟到的连击作废（例如一直够不着）
+			ai.tfCombo = 0
+		} else if now >= ai.tfComboAt && adx <= tfReachPx {
+			ai.tfPress(5)
+			ai.tfCombo--
+			ai.tfComboAt = now + 11 // 段间隔 ~0.18s
+			return true
+		}
+	}
+	// ③ 移动：aggression 高 → 压上；低 → 原地待机（简单档「打不到」的关键）
+	if adx > tfClosePx {
+		if RandF32(0, 1) < p.aggression {
+			ai.tfMoveToward(toward)
+		} else if RandF32(0, 1) < p.idleJitter {
+			ai.tfMoveToward(Rand(0, 7))
+		} else {
+			ai.tfStopMove()
+		}
+	} else if RandF32(0, 1) < p.idleJitter {
+		ai.tfMoveToward(Rand(0, 7))
+	} else {
+		ai.tfStopMove()
+	}
+	return true
+}
+
 // AI button jamming
-func (ai *AiInput) Update(level float32) {
+func (ai *AiInput) Update(level float32, char *Char) {
 	// Not during intros and win poses
 	if sys.intro != 0 {
 		ai.dirt, ai.at, ai.bt, ai.ct = 0, 0, 0, 0
@@ -1924,9 +2089,12 @@ func (ai *AiInput) Update(level float32) {
 		return
 	}
 
-	// [overlay] AI 难度定制①：方向键抖动随难度递减（原版固定 15/60，完全不看 level）
-	// level1 → 1/7 概率、方向按住 35 帧（几乎不晃）；level8 → 1/17、70 帧（≈原值 15/60）
-	var chance, time int32 = int32(6.0+1.4*float64(level)), int32(30+5*float64(level))
+	// [overlay v3] 决策层接管：有角色上下文且 level>0 → 按状态决策，不走随机 jam
+	if char != nil && level > 0 && ai.tfDecide(level, char) {
+		return
+	}
+
+	var chance, time int32 = 15, 60
 
 	// Helper to jam a button for a given time
 	jam := func(t *int32) bool {
@@ -1947,9 +2115,7 @@ func (ai *AiInput) Update(level float32) {
 		ai.dir = Rand(0, 7)
 	}
 
-	// [overlay] AI 难度定制②：按键频率按难度拉开（原版 level1→level8 只有 2 倍差）
-	// level1 约 3.6x 稀疏（1076→3713 帧）；level8 保持原值 525
-	chance, time = int32((165.0-11.25*float64(level))*(1.0+0.35*float64(8.0-float64(level)))*7), 30
+	chance, time = int32((-11.25*level+165)*7), 30
 	jam(&ai.at)
 	jam(&ai.bt)
 	jam(&ai.ct)
@@ -2723,7 +2889,7 @@ func (cl *CommandList) InputUpdate(char *Char, controller int) bool {
 			idx := ^controller
 			if idx >= 0 && idx < len(sys.aiInput) {
 				aiLevel := sys.aiLevel[char.playerNo]
-				sys.aiInput[idx].Update(aiLevel)
+				sys.aiInput[idx].Update(aiLevel, char) // [overlay v3] 传角色上下文
 				buttons = sys.aiInput[idx].Buttons()
 				char.analogAxes = [6]float32{0, 0, 0, 0, 0, 0}
 			}

@@ -2,6 +2,7 @@
 import { shared } from '../state/shared.js';
 import { useSurvStore } from '../stores/surv.js';
 import { usePackStore } from '../stores/pack.js';
+import { useSettingsStore } from '../stores/settings.js';
 import { packCharPool } from './useSelectLogic.js';
 
 let survCfgPromise = null;
@@ -57,22 +58,72 @@ export function survCfg() {
   };
 }
 
-/** 当前关 AI 等级（Boss.ai > aiCfg 递增，clamp [1,8]） */
-export function survAiNow() {
+/** 生存关「原难度」（Boss.ai > aiCfg 递增，clamp [1,8]）—— 未乘用户难度系数 */
+export function survBaseAi(stage) {
   const sc = survCfg();
-  if (!sc) return 3;
+  if (!sc) return Number(stage) > 0 ? 1 : 3;
+  const stg = Number(stage) || sc.stage;
   if (sc.boss && Number.isFinite(Number(sc.boss.ai))) return clampAi(Number(sc.boss.ai));
   const aiCfg = sc.aiCfg || {};
   const start = Number(aiCfg.start ?? 1), step = Number(aiCfg.step ?? 1), max = Number(aiCfg.max ?? 8);
-  return clampAi(start + step * (sc.stage - 1), max);
+  return clampAi(start + step * (stg - 1), max);
+}
+
+/** 当前关原难度（= survBaseAi 当前关） */
+export function survRawAiNow() {
+  const sc = survCfg();
+  return survBaseAi(sc ? sc.stage : 1);
+}
+
+/** 用户难度（1简单/3一般/6困难/8地狱）→ 困难系数（设计文档：简单0.3/一般0.5/困难1/地狱1.5） */
+export const SURV_DIFF_MULT = { 1: 0.3, 3: 0.5, 6: 1, 8: 1.5 };
+
+function userDiffMult() {
+  const d = Number(useSettingsStore().battle?.difficulty) || 3;
+  return SURV_DIFF_MULT[d] !== undefined ? SURV_DIFF_MULT[d] : 1;
+}
+
+/**
+ * 最终传给引擎的 AI 等级 = 生存原难度 × 困难系数，clamp [1,8]
+ * ★ 难度徽章显示的必须是这个值（徽章 = 实际传给引擎的值）。
+ * 下限保底 1：aiLevel=0 在引擎里表示「该玩家由人类控制」，
+ * 对手必须由 AI 接管；「弱」由决策层参数（aggression/攻击频率）实现，不靠 0。
+ */
+export function survAiAt(stage) {
+  const base = survBaseAi(stage);
+  return clampAi(base * userDiffMult());
+}
+
+/** 当前关最终 AI 等级（Boss.ai 同样要乘系数） */
+export function survAiNow() {
+  const sc = survCfg();
+  return survAiAt(sc ? sc.stage : 1);
 }
 
 function clampAi(v, max = 8) {
   return Math.max(1, Math.min(Number(max) || 8, Math.round(v)));
 }
 
-/** 敌方编队（1~3 人依次上场）：boss.char/chars > stages.N.char/chars > pool 随机 */
+/** 敌方编队（1~3 人依次上场）：boss.char/chars > stages.N.char/chars > pool 随机
+ *
+ *  ★ 2026-12-01 修复（用户实测：战斗里 P2 的名字/头像与选人屏看到的不一致）：
+ *    随机编队必须**抽一次就锁定**。原来每次调用都重新随机，
+ *    而调用方有三处（选人屏 panelData 的 computed、resolveSlots、autoStart），
+ *    于是「选人屏显示 A → 开打实际打 B」—— 同一关显示三个不同角色。
+ *    现在按 (关卡, 我方编队) 缓存首次抽中的结果，后续调用返回同一份。
+ */
+const ENEMY_CACHE = new Map();   // key → [{id}]
+
+function enemyCacheKey(p1Ids) {
+  const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+  return stage + '|' + (Array.isArray(p1Ids) ? p1Ids.join(',') : '');
+}
+
+/** 清空敌方编队缓存（换关/换编队/重打时调） */
+export function resetSurvEnemiesCache() { ENEMY_CACHE.clear(); }
+
 export function survEnemies(p1Ids) {
+  // Boss / 关卡固定编队：本身就是确定的，直接返回（不走缓存）
   const sc = survCfg();
   if (sc && sc.boss) {
     const list = sc.boss.chars || (sc.boss.char ? [sc.boss.char] : []);
@@ -82,6 +133,11 @@ export function survEnemies(p1Ids) {
     const list = sc.st.chars || (sc.st.char ? [sc.st.char] : []);
     if (list.length) return list.map((id) => ({ id }));
   }
+  // 随机编队：抽一次锁住
+  const key = enemyCacheKey(p1Ids);
+  const cached = ENEMY_CACHE.get(key);
+  if (cached) return cached.map((e) => ({ id: e.id }));
+
   const surv = useSurvStore();
   const pool = (sc && sc.pool) || [];
   if (pool.length) {
@@ -93,7 +149,9 @@ export function survEnemies(p1Ids) {
       if (!picked.includes(c)) picked.push(c);
       if (picked.length >= pool.length) break;
     }
-    return picked.map((id) => ({ id }));
+    const team = picked.map((id) => ({ id }));
+    ENEMY_CACHE.set(key, team);
+    return team.map((e) => ({ id: e.id }));
   }
   // 无配置：纯随机兜底
   const all = packCharPool();
@@ -103,7 +161,9 @@ export function survEnemies(p1Ids) {
     const c = pickN(all);
     if (c && !picked.includes(c)) picked.push(c);
   }
-  return picked.map((id) => ({ id }));
+  const team = picked.map((id) => ({ id }));
+  ENEMY_CACHE.set(key, team);
+  return team.map((e) => ({ id: e.id }));
 }
 
 

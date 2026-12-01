@@ -4,9 +4,9 @@ import { usePackStore } from '../stores/pack.js';
 import { useSettingsStore } from '../stores/settings.js';
 import { useBattleStore } from '../stores/battle.js';
 import { tokenLabel } from './settingsLabels.js';
-import { INI2CODE, injectKey } from './usePadJoy.js';
 import { engineCmdFile } from './useCombatBridge.js';
 import { skillPop, attrColor } from './useSkillFx.js';
+import { combatCast } from './useCombatCast.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,92 +81,9 @@ export async function preloadMoves(id) {
   renderSkills();
 }
 
-// ---- MUGEN 指令编译回放（旧 compileCommand：方向滑动/蓄力/双击语义） ----
-export function compileCommand(tokens) {
-  const TICK = 16.7;
-  const DIR_ACTS = { f: ['right'], b: ['left'], d: ['down'], u: ['up'],
-    df: ['down', 'right'], db: ['down', 'left'], uf: ['up', 'right'], ub: ['up', 'left'] };
-  const ev = [];
-  let t = 60;
-  const held = new Map();
-  const rel = (act, at) => { if (held.has(act)) { ev.push({ act, type: 'keyup', at }); held.delete(act); } };
-  const press = (act, at) => { if (!held.has(act)) { ev.push({ act, type: 'keydown', at }); held.set(act, at); } };
-  let prev = null;
-  let endHold = false;
-  for (let i = 0; i < tokens.length; i++) {
-    const low = String(tokens[i]).trim().toLowerCase();
-    if (low === '~') continue;
-    const hm = /^~(\d+)s$/.exec(low);
-    if (hm) {
-      if (prev) {
-        const at = Math.max(prev.pressAt + Math.max(320, Number(hm[1]) * TICK), t);
-        for (const a of prev.acts) rel(a, at);
-        t = at + 40; prev = null;
-      }
-      continue;
-    }
-    endHold = low.endsWith('>');
-    const tok = low.replace(/^~/, '').replace(/>$/, '').replace(/\d+s$/, '');
-    const dirActs = DIR_ACTS[tok];
-    const acts = dirActs || (/^[abcxyz]$/.test(tok) ? [tok] : null);
-    if (!acts) continue;
-    const isBtn = !dirActs;
-    if (prev && !prev.isBtn) {
-      const same = !isBtn && acts.length === prev.acts.length && acts.every((a) => prev.acts.includes(a));
-      if (same) {
-        for (const a of prev.acts) rel(a, t + 80);
-        for (const a of acts) press(a, t + 120);
-        t += 170;
-      } else if (!isBtn) {
-        for (const a of prev.acts) if (!acts.includes(a)) rel(a, t + 40);
-        t += 50;
-      }
-    } else if (prev && prev.isBtn) {
-      t = Math.max(t, prev.pressAt + 85);
-    }
-    for (const a of acts) press(a, t);
-    if (isBtn) {
-      for (const a of acts) rel(a, t + 70);
-      prev = { acts, isBtn, pressAt: t };
-      t += 90;
-    } else {
-      prev = { acts, isBtn, pressAt: t };
-      t += 50;
-    }
-  }
-  const tail = endHold ? 420 : (prev && !prev.isBtn ? 80 : 60);
-  for (const a of [...held.keys()]) rel(a, t + tail);
-  ev.sort((x, y) => x.at - y.at || (x.type === 'keydown' ? -1 : 1));
-  return { events: ev, total: (ev.length ? ev[ev.length - 1].at : t) + 80 };
-}
-
-/** 指令序列注入（时间线回放） */
-export async function fireCommandTokens(tokens) {
-  const plan = compileCommand(tokens);
-  const st = useSettingsStore();
-  for (const e of plan.events) {
-    setTimeout(() => {
-      const tok = st.keys.p1[e.act];
-      const code = tok && INI2CODE[tok];
-      if (code) injectKey(e.type, code);
-    }, e.at);
-  }
-  await new Promise((r) => setTimeout(r, plan.total));
-}
-
-/** 动作名序列注入（mapping.moves 的 seq，逐键 down→up） */
-export async function fireSeq(seq) {
-  const st = useSettingsStore();
-  for (const act of seq || []) {
-    const tok = st.keys.p1[act];
-    const code = tok && INI2CODE[tok];
-    if (!code) continue;
-    injectKey('keydown', code);
-    await new Promise((r) => setTimeout(r, 85));
-    injectKey('keyup', code);
-    await new Promise((r) => setTimeout(r, 30));
-  }
-}
+// ---- MUGEN 指令编译回放已抽到 useCmdReplay.js（打断 useMoves ↔ useCombatCast 循环依赖） ----
+import { compileCommand, fireCommandTokens, fireSeq } from './useCmdReplay.js';
+export { compileCommand, fireCommandTokens, fireSeq };
 
 let skillCdTimer = null;
 
@@ -236,8 +153,3 @@ export function renderSkills() {
   root.appendChild(t);
 }
 
-/** v3 命令桥（旧 combatCast 简版）：atk 参数 → engineCmdFile */
-export function combatCast(mv) {
-  if (!mv || !mv.atk) return;
-  engineCmdFile(Object.assign({ name: mv.name }, mv.atk));
-}

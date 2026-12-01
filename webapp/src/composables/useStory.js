@@ -4,6 +4,7 @@ import { useConnStore } from '../stores/conn.js';
 import { usePackStore } from '../stores/pack.js';
 import { connApi } from './useConn.js';
 import { packCharPool } from './useSelectLogic.js';
+import { hydrateImgSrcs } from './useImgSrc.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -219,11 +220,13 @@ export function renderRosterEditor() {
     mava.textContent = (c.charId || '?').slice(0, 1);
     // MUGEN 头像带 ?pack=（资产集角色在包里，不带 pack 服务端回落兜底层可能找不到）
     const pq = pack.curDir ? '?pack=' + encodeURIComponent(pack.curDir) : '';
-    mava.innerHTML = '<span>' + (c.charId || '?').slice(0, 1) + '</span><img src="/api/portrait/' + encodeURIComponent(c.charId || '') + pq + '" alt="" onerror="this.remove()">';
+    // 原生 APK：<img src> 不过 fetch 劫持 → 用 data-src + hydrateImgSrcs 换成 blob URL
+    mava.innerHTML = '<span>' + (c.charId || '?').slice(0, 1) + '</span><img data-src="/api/portrait/' + encodeURIComponent(c.charId || '') + pq + '" alt="" onerror="this.remove()">';
     mg.appendChild(mava);
     row.appendChild(mg);
     root.appendChild(row);
   }
+  hydrateImgSrcs(root);
 }
 
 /** 保存前按列表顺序自动排位（旧 autoSideRoster） */

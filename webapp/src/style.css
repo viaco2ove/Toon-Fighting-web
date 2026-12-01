@@ -294,6 +294,9 @@
   .diff b{letter-spacing:.14em;color:#f0e6da}
   .diff select{font-family:inherit;font-size:12px;padding:7px 10px;border-radius:8px;
     background:rgba(10,10,14,.7);border:1px solid rgba(255,255,255,.3);color:#fff}
+  /* 困难度 v3：生存模式难度=关卡x系数 的提示角标 */
+  .diff .diff-tip{font-style:normal;font-size:10px;color:#8a9ab5;border:1px solid rgba(138,154,181,.4);
+    border-radius:4px;padding:2px 6px;letter-spacing:.02em}
   .toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:rgba(10,10,14,.92);
     border:1px solid var(--cyan);color:#fff;font-size:13px;padding:10px 22px;border-radius:22px;
     opacity:0;transition:.3s;pointer-events:none;z-index:99;white-space:nowrap;max-width:92vw}
