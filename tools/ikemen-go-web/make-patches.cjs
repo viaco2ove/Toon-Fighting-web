@@ -76,8 +76,8 @@ func tfProfile(level float32) tfAIProfile {
 		t = 1
 	}
 	return tfAIProfile{
-		attackCooldown: int32(240 - 218*t), // 240帧(4s) → 22帧(0.37s)
-		attackChance:   0.15 + 0.75*t,      // 0.15 → 0.90
+		attackCooldown: int32(420 - 398*t), // 420帧(7s) → 22帧(0.37s)
+		attackChance:   0.08 + 0.82*t,      // 0.08 → 0.90
 		aggression:     t,                  // 0 → 1
 		blockChance:    0.6 * t,            // 0 → 0.6
 		comboLen:       1 + int32(4*t+0.5), // 1 → 5
@@ -142,6 +142,9 @@ func (ai *AiInput) tfStopMove() {
 func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 	p := tfProfile(level)
 	now := sys.gameTime()
+	if ai.tfCd == 0 { // 首帧调试信号：证明决策层在跑（println → 浏览器 console）
+		println("[tf-ai] decide active pn=", ch.playerNo, " level=", int(level))
+	}
 	// 每帧先松开攻击键；方向按本帧意图重设（决策模式不做 jam 递减，直接赋值）
 	ai.tfReleaseAttacks()
 	opp := tfOpponent(ch)
@@ -192,7 +195,23 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 		if RandF32(0, 1) < p.aggression {
 			ai.tfMoveToward(toward)
 		} else if RandF32(0, 1) < p.idleJitter {
-			ai.tfMoveToward(Rand(0, 7))
+			// [v3.1] 低难度晃动绝不朝向对手（实测：8 方向随机游走会漂移凑近后蹭死人）
+			dir := away
+			switch Rand(0, 3) {
+			case 0:
+				dir = away
+			case 1:
+				dir = 4 // 下
+			case 2:
+				dir = 0 // 上
+			default:
+				if Rand(0, 1) == 0 {
+					dir = away - 1
+				} else {
+					dir = away + 1
+				}
+			}
+			ai.tfMoveToward(dir)
 		} else {
 			ai.tfStopMove()
 		}
@@ -240,10 +259,38 @@ patch('input.go', [
   [CALL_OLD, CALL_NEW, 'call-site'],
 ]);
 
-// 旧 v2 char.go 补丁不再生成；若目录里还有残留则删除
-const oldChar = path.join(OUT, 'src__char.go');
-if (fs.existsSync(oldChar)) {
-  fs.unlinkSync(oldChar);
-  console.log('removed stale patches/src__char.go（v2 作弊补丁，v3 不再需要）');
-}
+// ---- char.go：两处 ----
+// ① getAILevel 钳 0：Ailevel trigger（char 包内置 AI 的开关，如 Hinako-AI.st 的
+//    `TriggerAll = Ailevel > 0` → var(59)）永远拿不到 >0 —— 内置 AI 全关，
+//    v3 决策层成为唯一 AI 大脑。决策层读的是 sys.aiLevel（不经过这里），不受影响。
+//    调用点核对：bytecode.go:2164/3243（Ailevel/AIlevelF trigger）、script.go:8210（Lua 调试）、
+//    stats.go:212（战绩记录）——前者是本补丁目的，后两者无害。
+// ② 作弊出招概率 = 0.11×t（t=(level-1)/7）：简单档恒 0，地狱档 ~11%（与原版高档持平）。
+//    作弊是「直接执行任意招式命令」，绕过输入层，决策层管不住，必须独立压概率。
+patch('char.go', [
+  [
+    `func (c *Char) getAILevel() float32 {
+	if c.helperIndex != 0 && c.gi().mugenver[0] == 1 {
+		return 0
+	}`,
+    `func (c *Char) getAILevel() float32 {
+	// [overlay v3] Ailevel trigger 恒 0 —— 关闭所有 char 包内置 AI
+	// （Hinako-AI.st 等的 var(59) 门）。难度行为由 input.go 的 tfDecide 决策层独家承担。
+	if true {
+		return 0
+	}
+	if c.helperIndex != 0 && c.gi().mugenver[0] == 1 {
+		return 0
+	}`,
+    'getAILevel-suppress',
+  ],
+  [
+    'if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling',
+    '// [overlay v3] 作弊概率 = 0.11*t（t=(level-1)/7）：level1 恒 0、level8 ~11%\n' +
+      '\t\t\t\t// （RandF32(0,m)>32 的 P=(m-32)/m，取 m=32/(1-0.11t) 即得；level<1 时 m<32 恒不触发）\n' +
+      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(32.0/(1.0-0.11*((sys.aiLevel[i]-1.0)/7.0)))) > 32 { // TODO: Balance AI scaling',
+    'cheat-curve',
+  ],
+]);
+
 console.log('done');
