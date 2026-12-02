@@ -1,7 +1,7 @@
 // 开打主链（旧 beginMatch + startEngine 编排层平移）
 // argv 构造 = buildEngineArgv（turns 摊命口径）；wasm 启动 = useEngine
 import { shared } from '../state/shared.js';
-import { useEngine } from './useEngine.js';
+import { useEngine, teardownEngine } from './useEngine.js';
 import { usePackStore } from '../stores/pack.js';
 import { useBattleStore } from '../stores/battle.js';
 import { useSettingsStore } from '../stores/settings.js';

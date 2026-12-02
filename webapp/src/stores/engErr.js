@@ -5,6 +5,7 @@
 // 编队口径与 survEnd 一致：battle.roster 快照为准（URL 无参是常态）。
 import { defineStore } from 'pinia';
 import { useBattleStore } from './battle.js';
+import { teardownEngine } from '../composables/useEngine.js';
 import { shared } from '../state/shared.js';
 
 /** 跳转出口（可被探针替换以拦截 location.href 赋值） */
@@ -74,6 +75,7 @@ export const useEngErrStore = defineStore('engErr', {
       put('p2', ros.p2);
       if (q.get('pack')) p.set('pack', q.get('pack'));
       if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
+      teardownEngine(); // [v3.8.2] 导航前回收旧引擎实例
       navigate(location.pathname + '?' + p.toString() + '&auto=1');
     },
 
@@ -81,6 +83,7 @@ export const useEngErrStore = defineStore('engErr', {
     reshuffle() {
       this.on = false;
       this.autoTries = 0;
+      teardownEngine();
       try { sessionStorage.removeItem('tf-engerr-tries'); } catch { }
       const ros = this._roster();
       navigate(location.pathname + '?mode=' + encodeURIComponent(ros.mode)
@@ -91,6 +94,7 @@ export const useEngErrStore = defineStore('engErr', {
     giveUp() {
       this.on = false;
       this.autoTries = 0;
+      teardownEngine();
       try { sessionStorage.removeItem('tf-engerr-tries'); } catch { }
       navigate(location.pathname + (location.search.includes('conn=1') ? '?conn=1' : ''));
     },

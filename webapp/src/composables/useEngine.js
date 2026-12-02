@@ -128,3 +128,34 @@ export function useEngine() {
 
   return { startEngine, engineState };
 }
+
+/** [v3.8.2] 每局结束的引擎回收（真机实锤：生存连闯 8 局在「下一局加载」峰值
+ *  被系统回收渲染进程=用户观感闪退回主界面）。
+ *  旧实例的 wasm 线性内存是页面内最大单一占用（数百 MB 级），在导航 reload 之前
+ *  同步摘除所有引用 + 触发 go.exit（killGoTimers + resolveExit）+ 提示 GC，
+ *  把「旧实例+新页面预热 Module」双份叠加的峰值砍掉一份。
+ *  ⚠️ 只在真正要离开本页（navigate/reload）前调用一次；幂等。
+ *  放本文件（引擎生命周期本家）避免 survEnd→beginMatch→useWatchdog→engErr 循环依赖。 */
+export function teardownEngine() {
+  if (window.__tfTeardownDone) return;
+  window.__tfTeardownDone = Date.now(); // 探针观测点
+  try {
+    const go = window.__tfGo;
+    if (go) {
+      try { go.exit && go.exit(0); } catch { /* 已退出 */ }
+      try { go._scheduledTimeouts && go._scheduledTimeouts.clear(); } catch { }
+      try { go.exited = true; } catch { }
+    }
+    window.__tfGo = null;
+    // 摘预热 Module（24MB 编译产物）：下页会重编（V8 code cache 命中只需 ~1.4s），
+    // 本页死前少背一份
+    window.__tfWasmModule = null;
+    // 引擎会话态引用全清
+    window.__tfFightReady = false;
+    window.__tfWatchdogStarted = false;
+    window.__tfEngineStarted = false;
+  } catch { /* 回收失败不影响导航 */ }
+  // 尽力触发 GC（Chrome 需 --js-flags；普通环境是 no-op，无损）
+  try { window.gc && window.gc(); } catch { }
+  console.log('[tf] teardownEngine 完成（旧实例已摘除）');
+}

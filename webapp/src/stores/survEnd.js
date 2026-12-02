@@ -12,6 +12,7 @@
 import { defineStore } from 'pinia';
 import { useBattleStore } from './battle.js';
 import { useSettingsStore } from './settings.js';
+import { teardownEngine } from '../composables/useEngine.js';
 import { shared } from '../state/shared.js';
 
 /** 跳转出口（可被探针替换以拦截 location.href 赋值） */
@@ -109,6 +110,7 @@ export const useSurvEndStore = defineStore('survEnd', {
       if (keepP2) put('p2', ros.p2);
       if (r.pack || q.get('pack')) p.set('pack', r.pack || q.get('pack'));
       if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
+      teardownEngine(); // [v3.8.2] 导航前回收旧引擎实例（防连局内存峰值被系统杀）
       navigate(location.pathname + '?' + p.toString() + '&auto=1');
     },
 
