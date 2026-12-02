@@ -175,13 +175,30 @@ export function installWatchdog() {
   }, 1000);
 }
 
-/** 引擎死亡统一自愈（旧 l.7374 口径）：等 2.2s 看 matchSettled，不抢正常结算 */
+/** 引擎死亡统一自愈（旧 l.7374 口径）：等 matchSettled，不抢正常结算。
+ *  ★ 2026-12-02 真机实锤：等待窗 2.2s 不够——TF_RESULT 链（wasm print 跨块拆分
+ *  偶发 miss → vfs 防抖 400ms → 轮询 500ms）在真机最坏 ~4s+，正常结束被当异常，
+ *  静默恢复抢跑成「输掉直接下一局没有选项」。改为轮询等待最长 6s：
+ *  对局中出现过 KO（__tfOverN>0）的引擎退出是「正常结束」，必须等满；
+ *  启动期就死的（无 KO）维持 2.2s 快速恢复。 */
 export function engineGone(reason) {
   if (engineGoneDone || !engineStartedFlag) return;
   engineGoneDone = true;
   window.__tfEngineGone = Date.now(); // 探针观测点：发生时间戳
-  setTimeout(async () => {
-    if (window.__tfMatchSettled) { engineGoneDone = false; return; }
+  const hadKover = (window.__tfOverN || 0) > 0;
+  const totalWait = hadKover ? 6000 : 2200;
+  const t0 = Date.now();
+  const waitTimer = setInterval(async () => {
+    if (window.__tfMatchSettled) {
+      clearInterval(waitTimer);
+      engineGoneDone = false;
+      return;
+    }
+    if (Date.now() - t0 < totalWait) return;   // 继续等 TF_RESULT 链
+    clearInterval(waitTimer);
+    await selfHeal(reason);
+  }, 300);
+  async function selfHeal() {
     // ★ 用户设计（2026-12-02，md/bugs/加载中_佐助版_然后就回到了主界面.md）：
     // 不再自动 reload 回主界面——能恢复就静默恢复战斗（同编队同关卡），
     // 恢复过仍死/无编队快照 → 错误界面三选项（恢复战斗/重新选人/回主界面）。
@@ -206,5 +223,5 @@ export function engineGone(reason) {
       }
       setTimeout(() => location.reload(), 1200);
     }
-  }, 2200);
+  }
 }

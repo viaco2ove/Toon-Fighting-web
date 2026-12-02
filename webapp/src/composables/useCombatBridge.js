@@ -61,6 +61,50 @@ export function installEngineConsoleHook() {
     } catch { /* 信号解析失败不影响游戏 */ }
     return orig(...args);
   };
+  installResultPolling();
+}
+
+// ---- 结算兜底轮询（旧 index.html l.6852-6876 hookVfsResult 原样平移）----
+// Vue 迁移静默漏项实锤（2026-12-02 真机）：对战输掉不弹结算面板 →
+// engineGone 静默恢复抢跑成「直接下一局」/「对局异常」。
+// 根因：wasm print 内容经 wasm_exec 的 outputBuf 跨块拆分，'TF_RESULT:' 前缀
+// 在 console 拦截里偶发 miss；旧版的兜底=每 500ms 轮询 vfs 持久化的
+// save/tf-result.ini（localStorage，base64），内容变化 → onMatchResult。
+const RESULT_LS_KEY = 'ikemen-vfs11:save/tf-result.ini';
+let resultBaseline = null;
+let pollingInstalled = false;
+const b64decode = (b64) => {
+  const bin = atob(b64);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(buf);
+};
+function installResultPolling() {
+  if (pollingInstalled) return;
+  pollingInstalled = true;
+  try { resultBaseline = localStorage.getItem(RESULT_LS_KEY); } catch { /* 私密模式 */ }
+  setInterval(() => {
+    let raw = null;
+    try { raw = localStorage.getItem(RESULT_LS_KEY); } catch { return; }
+    if (!raw || raw === resultBaseline) return;
+    resultBaseline = raw;
+    try {
+      const text = b64decode(raw);
+      const m = text.match(/value\s*=\s*"?(-?\d+)"?/);
+      if (m) {
+        for (const fn of handlers.result || []) {
+          try { fn(m[1]); } catch { /* 单个 handler 失败不影响其它 */ }
+        }
+      }
+    } catch { /* 解析失败不影响游戏 */ }
+  }, 500);
+}
+
+/** 开打时重置轮询基线（防上一场次的 tf-result.ini 触发误结算）——beginMatch 调 */
+export function resetResultPolling() {
+  try {
+    resultBaseline = localStorage.getItem(RESULT_LS_KEY);
+  } catch { resultBaseline = null; }
 }
 
 // ---- 命令桥：save/tf-cmd.ini 写入（串行队列 + 180ms 间隔，防连发覆盖） ----

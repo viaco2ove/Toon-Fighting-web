@@ -4,7 +4,7 @@ import { useConnStore } from '../stores/conn.js';
 import { usePackStore } from '../stores/pack.js';
 import { connApi } from './useConn.js';
 import { packCharPool } from './useSelectLogic.js';
-import { hydrateImgSrcs } from './useImgSrc.js';
+import { hydrateImgSrcs, bumpImgCacheVer } from './useImgSrc.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -356,6 +356,9 @@ async function pickSessionInner(sid, opts) {
 
   const saved = rosterR && rosterR.ok ? rosterR.value : null;
   conn.roster = composeRoster(chars, saved);
+  // 头像缓存版本随选故事 bump（2026-12-02 B2 更新机制）：切故事/换会话后
+  // 第一次访问按新 (资产集|会话) 版本重解析并覆盖 IDB，同会话内保持秒出
+  bumpImgCacheVer((pack.curDir || '') + '|' + sid);
   // 自愈回写（历史脏数据洗净）
   if (saved) {
     const sig = (r) => JSON.stringify((r.storyChars || []).map((c) => [c.name, c.charId, c.side]));

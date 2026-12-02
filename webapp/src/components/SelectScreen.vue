@@ -15,6 +15,7 @@ import { useSurvPickStore } from '../stores/survPick.js';
 import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
 import { useImgSrcMap, resolveImgSrc } from '../composables/useImgSrc.js';
 import { padOn } from '../composables/usePadJoy.js';
+import { shared } from '../state/shared.js';
 
 const app = useAppStore();
 const sel = useSelectStore();
@@ -356,7 +357,9 @@ const bar2 = computed(() => barOf(2));
 // ---- p2cap / survbar ----
 const p2cap = computed(() => {
   if (!survival.value) return '对手';
-  const sStage = Number(new URLSearchParams(location.search).get('stage') || 1);
+  // stage 优先 shared.survStage（survPick SPA 链），回落 URL（auto=1 直启链）再回落 1
+  const sStage = shared.survStage
+    || Number(new URLSearchParams(location.search).get('stage') || 1);
   const sc = survCfg();
   return '对手' + (sStage > 1 ? ' · 第 ' + sStage + ' 关' : '') + (sc && sc.boss ? ' · ' + sc.boss.title : '（随机）');
 });

@@ -77,8 +77,8 @@ func tfProfile(level float32) tfAIProfile {
 	}
 	return tfAIProfile{
 		attackCooldown: int32(420 - 404*t),   // 420帧(7s) → 16帧(0.27s)
-		attackChance:   0.08 + 0.88*t,        // 0.08 → 0.96
-		aggression:     t,                    // 0 → 1
+		attackChance:   0.15 + 0.81*t,        // 0.15 → 0.96（v3.5）
+		aggression:     0.20 + 0.80*t,        // 0.20 → 1（lv1 缓慢踱步 ~4s 走完 130px）
 		blockChance:    0.6 * t,              // 0 → 0.6
 		comboLen:       1 + int32(6*t+0.5),   // 1 → 7
 		idleJitter:     0.05 + 0.45*t,
@@ -169,13 +169,15 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 		ai.dirt = 10
 		return true
 	}
-	// ② 进攻：冷却结束掷骰一次；命中则在攻击距离内按连击段数出拳
+	// ② 进攻（v3.5）：冷却到了就打——掷骰只决定「是否再等一轮」。
+	//    v3.4 授权制在 lv3 出现「贴脸 378s 只打 2 次」：掷骰不中就一直干站着。
 	if now >= ai.tfCd {
 		ai.tfCd = now + p.attackCooldown
-		if RandF32(0, 1) < p.attackChance {
-			ai.tfCombo = p.comboLen
-			ai.tfComboAt = now
+		if RandF32(0, 1) >= p.attackChance {
+			ai.tfCd = now + p.attackCooldown/2 // 未掷中：缩短一半冷却再试（贴身别干站）
 		}
+		ai.tfCombo = p.comboLen
+		ai.tfComboAt = now
 	}
 	if ai.tfCombo > 0 {
 		if now > ai.tfComboAt+90 { // 迟到的连击作废（例如一直够不着）
@@ -285,11 +287,10 @@ patch('char.go', [
   ],
   [
     'if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling',
-    '// [overlay v3.3] 作弊出招 = 高难度的「必杀技通道」（常规随机键搓不出完整指令，\n' +
-      '\t\t\t\t// 光靠决策层按键地狱档也要 60s——实测）。RandF32(0,m) 实际上界 m+1（Random()∈[1,IMax]），\n' +
-      '\t\t\t\t// P(>32)=(m+1-32)/(m+1)。要 lv1 恒 0 必须 m≤31（m=32 仍有 ~3% 实测踩过）。\n' +
-      '\t\t\t\t// m = 31/(1-0.45t)：lv1 m=31 → P=0；lv8 m≈56.4 → P≈43%（高频必杀压制）\n' +
-      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(31.0/(1.0-0.45*((sys.aiLevel[i]-1.0)/7.0)))) > 32 { // TODO: Balance AI scaling',
+      '\t\t\t\t// v3.5 加性二次：m = 31.16 + 3.67t² → lv1 0.5% / lv3 1.4% / lv6 6% / lv8 ~10.7%（用户定 lv1=0.5%）\n' +
+      '\t\t\t\t// v3.3 线性 0.45t 太陡：lv3 就 12.5%（超原版 lv8 天花板）= 用户实测「一般档猛攻」的根源。\n' +
+      '\t\t\t\t// v3.4 乘法 t² 修 lv1=0% 但 lv1 改 0.5% 后重新定标：加性二次兼得两端\n' +
+      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(31.16+3.67*((sys.aiLevel[i]-1.0)/7.0)*((sys.aiLevel[i]-1.0)/7.0))) > 32 { // TODO: Balance AI scaling',
     'cheat-curve',
   ],
 ]);

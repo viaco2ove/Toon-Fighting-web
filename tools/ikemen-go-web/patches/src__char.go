@@ -13393,11 +13393,10 @@ func (cl *CharList) commandUpdate() {
 			// The way this only allows one command to be cheated at a time may be the cause of issue #2022
 			cheat := int32(-1)
 			if root.controller < 0 {
-				// [overlay v3.3] 作弊出招 = 高难度的「必杀技通道」（常规随机键搓不出完整指令，
-				// 光靠决策层按键地狱档也要 60s——实测）。RandF32(0,m) 实际上界 m+1（Random()∈[1,IMax]），
-				// P(>32)=(m+1-32)/(m+1)。要 lv1 恒 0 必须 m≤31（m=32 仍有 ~3% 实测踩过）。
-				// m = 31/(1-0.45t)：lv1 m=31 → P=0；lv8 m≈56.4 → P≈43%（高频必杀压制）
-				if sys.roundState() == 2 && RandF32(0, float32(31.0/(1.0-0.45*((sys.aiLevel[i]-1.0)/7.0)))) > 32 { // TODO: Balance AI scaling
+								// v3.5 加性二次：m = 31.16 + 3.67t² → lv1 0.5% / lv3 1.4% / lv6 6% / lv8 ~10.7%（用户定 lv1=0.5%）
+				// v3.3 线性 0.45t 太陡：lv3 就 12.5%（超原版 lv8 天花板）= 用户实测「一般档猛攻」的根源。
+				// v3.4 乘法 t² 修 lv1=0% 但 lv1 改 0.5% 后重新定标：加性二次兼得两端
+				if sys.roundState() == 2 && RandF32(0, float32(31.16+3.67*((sys.aiLevel[i]-1.0)/7.0)*((sys.aiLevel[i]-1.0)/7.0))) > 32 { // TODO: Balance AI scaling
 					cheat = Rand(0, int32(len(root.cmd[root.ss.sb.playerNo].Commands))-1)
 				}
 			}

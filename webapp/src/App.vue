@@ -7,6 +7,7 @@ import { onMounted } from 'vue';
 import { useAppStore } from './stores/app.js';
 import { boot as bootChain } from './composables/useBoot.js';
 import { installFloatingBtns } from './composables/useFloatingBtns.js';
+import { schedulePreheat } from './composables/useEnginePreheat.js';
 import HomeScreen from './components/HomeScreen.vue';
 import SelectScreen from './components/SelectScreen.vue';
 import SurvPickModal from './components/SurvPickModal.vue';
@@ -17,7 +18,7 @@ import BattleHud from './components/BattleHud.vue';
 import VirtualPad from './components/VirtualPad.vue';
 
 const app = useAppStore();
-onMounted(() => { bootChain(); installFloatingBtns(); });
+onMounted(() => { bootChain(); installFloatingBtns(); schedulePreheat(); });
 
 // 选人屏菜单/页签分发（旧 l.4229-4245：menu-home/story/bind/settings + topbar 页签）
 function onSelectMenu(what) {

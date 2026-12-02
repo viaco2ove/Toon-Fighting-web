@@ -9,6 +9,7 @@ import { useBattleStore } from '../stores/battle.js';
 // 2026-12-01 实锤：看门狗启动闸一直没置位）
 import { setWatchdogEngineStarted } from './useWatchdog.js';
 import { engineGone as watchdogEngineGone } from './useWatchdog.js';
+import { resetResultPolling } from './useCombatBridge.js';
 // 全部静态导入：动态 import 在打包后可能被内联到主 chunk 而丢掉导出，
 // 运行时拿到 undefined → await 链静默断掉（无异常、无日志，最难查的一类坑）
 import { renderFacebar, showAIBadge } from './battleLayer.js';
@@ -63,6 +64,7 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   const pack = usePackStore();
   battle.settled = false;
   battle.rannScore = { 1: 0, 2: 0 };
+  resetResultPolling(); // 轮询基线重置：上一场次的 tf-result.ini 不触发本局误结算
   battle.curP1 = p1List[0];
   battle.curP2 = p2List[0] || p1List[0];
   // 本局编队快照：结算面板「继续挑战/下一局」按这个重打。
@@ -119,9 +121,13 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   // 引擎退出 → engineGone 自愈（旧 l.7120-7122 口径：统一走完整版，
   // 写提示 + 1.2s 后 reload —— 旧版两档都有，Vue 版原来这个简化版在非 auto
   // 路径直接 return，引擎一退出就永久黑屏卡死，2026-12-01 用户实锤）
+  window.__tfRunCalls = (window.__tfRunCalls || 0) + 1; // 探针观测点：run 调用次数（查 Instance expected）
   run()
     .then(() => engineGone('引擎已退出'))
-    .catch((e) => engineGone('引擎异常：' + (e && e.message || e)));
+    .catch((e) => {
+      window.__tfRunErr = (e && e.stack) || String(e); // 探针观测点：异常栈
+      engineGone('引擎异常：' + (e && e.message || e));
+    });
 
   return { argv, pack: pack.curDir };
 }

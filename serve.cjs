@@ -1156,6 +1156,10 @@ http.createServer((req, res) => {
     if (err || !st.isFile()) { res.writeHead(404); return res.end('not found: ' + urlPath); }
     const range = req.headers.range;
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    // 24MB 引擎 wasm 是低频变更文件：放开发缓存让 V8 的 wasm code cache 能跨 reload
+    // 持久化（no-store 会禁掉 code cache，二次揭幕每次都重编 5~10s）。
+    // 其它静态文件维持 no-store（改完强刷即可生效的旧口径不变）。
+    const cc = /\.wasm$/i.test(file) ? 'public, max-age=604800, immutable' : 'no-store';
     if (range) {
       const mm = /bytes=(\d*)-(\d*)/.exec(range);
       let start = mm && mm[1] ? parseInt(mm[1], 10) : 0;
@@ -1164,11 +1168,11 @@ http.createServer((req, res) => {
       res.writeHead(206, {
         'Content-Type': type, 'Accept-Ranges': 'bytes',
         'Content-Range': `bytes ${start}-${end}/${st.size}`,
-        'Content-Length': end - start + 1, 'Cache-Control': 'no-store',
+        'Content-Length': end - start + 1, 'Cache-Control': cc,
       });
       return fs.createReadStream(file, { start, end }).pipe(res);
     }
-    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes', 'Cache-Control': cc });
     fs.createReadStream(file).pipe(res);
   });
 }).listen(PORT, () => {

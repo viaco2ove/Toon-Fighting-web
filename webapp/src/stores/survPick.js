@@ -1,11 +1,16 @@
 // 生存进度弹窗 store（旧 openSurvPick/closeSurvPick/survContinue/survRestart 平移）
-// 交互口径：有进度 → 显示关卡/最佳/编队 + 继续跳 stage=N（编队带回）；
+// 交互口径：有进度 → 显示关卡/最佳/编队 + 继续回 stage=N（编队由选人屏预填）；
 // 重新开始 → stage=1（best 保留）；取消 → 关弹窗不跳转
+// 2026-12-02 SPA 化（C5 预热配套）：continue/restart 不再 location.href reload——
+// reload 会把 C5 的 wasm 预热产物一起清掉（用户点弹窗的主链路断预热）。
+// 改为 SPA 内切到选人屏，stage 经 shared.survStage 内存通道传递。
 import { defineStore } from 'pinia';
 import { survProgress, survStoryName, survStoryKey } from '../composables/survivalProgress.js';
 import { useConnStore } from './conn.js';
 import { usePackStore } from './pack.js';
 import { useSurvStore } from './surv.js';
+import { shared } from '../state/shared.js';
+import { useAppStore } from './app.js';
 
 export const useSurvPickStore = defineStore('survpick', {
   state: () => ({
@@ -39,39 +44,26 @@ export const useSurvPickStore = defineStore('survpick', {
       this.on = false;
       window.__tfSurvPick = undefined;
     },
-    /** 继续：回选人屏并带 stage/编队（不自动开打） */
+    /** 继续：SPA 回选人屏，stage 经 shared.survStage 传给开打难度（编队由选人屏预填） */
     continue() {
-      const conn = useConnStore();
       const rec = survProgress();
       if (!rec) { this.restart(); return; }
-      const p = new URLSearchParams();
-      p.set('mode', 'survival');
-      p.set('stage', String(rec.stage));
-      if (rec.pack) p.set('pack', rec.pack);
-      if (rec.team && rec.team.length) {
-        rec.team.slice(0, 3).forEach((c, i) => p.set(i ? 'p1' + String.fromCharCode(96 + i) : 'p1', c));
-      }
-      if (conn.sessionId && new URLSearchParams(location.search).get('conn') === '1') {
-        p.set('conn', '1'); p.set('session', conn.sessionId);
-      }
-      location.href = location.pathname + '?' + p.toString();
+      this.close();
+      const app = useAppStore();
+      shared.survStage = Number(rec.stage) || 1;
+      app.toSelect('survival');
     },
-    /** 重新开始：进度回第 1 关（历史最佳保留） */
+    /** 重新开始：进度回第 1 关（历史最佳保留），SPA 进选人屏 */
     restart() {
-      const conn = useConnStore();
       const pack = usePackStore();
       const surv = useSurvStore();
       const key = survStoryKey();
       const cur = surv.read(key) || {};
       surv.write(key, { storyKey: key, storyName: survStoryName(), stage: 1, best: Number(cur.best || 0), team: [], pack: pack.curDir || cur.pack || '' });
-      const p = new URLSearchParams();
-      p.set('mode', 'survival');
-      p.set('stage', '1');
-      if (pack.curDir) p.set('pack', pack.curDir);
-      if (conn.sessionId && new URLSearchParams(location.search).get('conn') === '1') {
-        p.set('conn', '1'); p.set('session', conn.sessionId);
-      }
-      location.href = location.pathname + '?' + p.toString();
+      this.close();
+      const app = useAppStore();
+      shared.survStage = 1;
+      app.toSelect('survival');
     },
     cancel() { this.close(); },
   },

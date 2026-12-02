@@ -61,10 +61,13 @@ export const useAppStore = defineStore('app', {
         if (shared.MODE === 'survival') {
           try {
             const { survAiAt } = await import('../composables/survival.js');
-            const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+            // stage 来源优先级：survPick 内存通道（SPA 链）→ URL（auto=1 直启链）→ 默认 1
+            const stage = shared.survStage
+              || Number(new URLSearchParams(location.search).get('stage') || 1);
             ai = survAiAt(stage);
           } catch { /* 走用户难度兜底 */ }
         }
+        shared.survStage = 0; // 一次性通道，用完即清
         beginMatch(rs.p1, rs.p2, ai);
       });
     },
