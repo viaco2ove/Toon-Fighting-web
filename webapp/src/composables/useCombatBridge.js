@@ -21,9 +21,11 @@ export const logs = {
 let hookInstalled = false;
 const handlers = {};
 
-/** 注册 TF_* 信号处理器（组件/组合式函数在 setup 里调） */
+/** 注册 TF_* 信号处理器（组件/组合式函数在 setup 里调）。
+ *  返回解绑函数（FpsOverlay 等需要在卸载时退订的调用方用；不卸载可不接）。 */
 export function onTfSignal(kind, fn) {
   (handlers[kind] = handlers[kind] || []).push(fn);
+  return () => { handlers[kind] = (handlers[kind] || []).filter((f) => f !== fn); };
 }
 
 /** 全局安装 console.log 拦截 —— main.js 里 App 挂载前调用一次 */
@@ -50,6 +52,9 @@ export function installEngineConsoleHook() {
       dispatch('TF_OVER:', 'over');
       dispatch('TF_FIGHT:', 'fight');
       dispatch('TF_ROUND:', 'round');
+      // [C6 帧率专项] TF_TL 时间线（每 6 帧一条，payload 形如 f=123,rs=2,...）
+      // —— FpsOverlay 订阅算「逻辑帧率」（f= 帧号差分）；__tfRs 透出仍在下方单独处理
+      dispatch('TF_TL:', 'tl');
       // [P3-3] 真实加载阶段进度推进（消除 wasm 编完卡在 100% 干等的观感）
       if (!engineState.fightReady) {
         const setP = (pct, txt) => {

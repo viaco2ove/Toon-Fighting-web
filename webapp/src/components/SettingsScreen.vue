@@ -240,6 +240,13 @@ function logoutHint() {
             <option value="show">始终显示</option>
             <option value="hide">始终隐藏</option>
           </select></div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">帧数显示</label>
+          <input type="checkbox" id="st-fpsshow" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.fpsShow"
+            @change="st.fpsShow = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">勾选后显示浮动帧数条（可拖动、位置记忆）。逻辑=引擎 tick 率（战斗期数据，游戏快慢的真相）；画面=呈现率。调试性能用，平时不必开，立即生效</span>
+        </div>
         <div class="setting-line"><label>主音量</label><span class="hint">MasterVolume</span>
           <input type="range" id="st-vol-master" min="0" max="100" step="1" v-model.number="st.volume.master" @change="st.save()"><span class="val" id="st-vol-master-v">{{ st.volume.master }}%</span></div>
         <div class="setting-line"><label>音效音量</label><span class="hint">WavVolume</span>

@@ -87,6 +87,11 @@ function normalizeSettings(s) {
      *                难度行为 100% 由上方曲线与参数控制；
      *  true         = 允许角色包启用自带职业级 AI（MrBig/Hinako/Krauser 等原版 AI）。 */
     proWildAI: s.proWildAI === true,
+    /** [C6 帧率专项] 浮动帧数显示（系统设置「个性化配置」，默认不勾选）：
+     *  勾选后显示可拖动的小型帧数条（位置记忆 toonfight:fpspos-v1）。
+     *  双口径：逻辑=TF_TL f= 帧号差分（引擎 tick 率，仅战斗期有数据）；
+     *          画面=rAF 回调计数（呈现可调度率）。口径依据见 帧率优化.md §2.2。 */
+    fpsShow: s.fpsShow === true,
     aiProfile: (function () {
       const d = { 1: null, 3: null, 6: null, 8: null };
       const src = s.aiProfile || {};

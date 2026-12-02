@@ -16,6 +16,7 @@ import StoryScreen from './components/StoryScreen.vue';
 import SettingsScreen from './components/SettingsScreen.vue';
 import BattleHud from './components/BattleHud.vue';
 import VirtualPad from './components/VirtualPad.vue';
+import FpsOverlay from './components/FpsOverlay.vue';
 
 const app = useAppStore();
 onMounted(() => { bootChain(); installFloatingBtns(); schedulePreheat(); });
@@ -52,6 +53,8 @@ function onSelectMenu(what) {
     <SettingsScreen :on="app.screen === 'settings'" @back="app.screen = 'home'" />
     <BattleHud />
     <VirtualPad />
+    <!-- 浮动帧数条（设置→个性化→帧数显示；C6 帧率专项） -->
+    <FpsOverlay />
     <!-- 悬浮球双钮（旧 l.1388/1391）：横竖屏切换 + 手柄/技能键显隐（交互在 useFloatingBtns） -->
     <button id="rotbtn" aria-label="切换横竖屏"><span class="gl">⇅</span><span class="tx">竖屏</span></button>
     <button id="uitog" aria-label="显示或隐藏手柄与技能键"><span class="gl">🎮</span><span class="tx">手柄</span></button>

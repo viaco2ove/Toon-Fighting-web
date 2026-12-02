@@ -1027,7 +1027,7 @@
     #btn-fight{padding:5px 14px;font-size:11px}
     #pad.selmode{bottom:28px}
     #pad .joy{transform:scale(.6)}
-    #pad .bt{transform:scale(.55);right:19px}
+    #pad .bt{transform:scale(.55);right:63px; width: 189px;}
     #pad .stbtn{transform:translateX(-50%) scale(.55);bottom:8px}
   }
 

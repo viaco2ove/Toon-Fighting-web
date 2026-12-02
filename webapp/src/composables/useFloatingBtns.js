@@ -14,7 +14,9 @@ function toast(msg) {
 const ROT_KEY = 'toonfight:rot-v1';
 const UITOG_KEY = 'toonfight:ui-v1';
 
-function attachDrag(el, key, onTap) {
+/** 通用悬浮件拖动（点按/拖动二合一；位置记忆 localStorage key）。
+ *  供 #rotbtn/#uitog 与 FpsOverlay（帧数条）共用 —— 移动阈值 7px 区分点按与拖动。 */
+export function attachDrag(el, key, onTap) {
   let drag = null;
   el.addEventListener('pointerdown', (e) => {
     drag = { x: e.clientX, y: e.clientY, l: el.offsetLeft, t: el.offsetTop, moved: false };

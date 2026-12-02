@@ -1142,11 +1142,15 @@ http.createServer((req, res) => {
   // ⚠️ 必须 302 跳转而不是原地吐内容：dist 产物的资源引用是相对路径（./assets/…），
   // 原地吐内容时浏览器 URL 还是 /，相对路径解析到 /assets/…（404）。
   // 跳到 /dist/index.html 后 ./assets → /dist/assets ✓。回退方式：把 USE_DIST 改 false。
+  // ★必须透传 query：/?auto=1&mode=versus&p1=… 这类直启参数若在 302 时丢掉，
+  //   跳到 /dist/index.html 后 query 为空 → boot 的 auto=1 分支不执行 → 停在主界面
+  //   （2026-12-03 帧数条 PC 探针踩实：auto=null mode=null，主界面 .on）。
   if (p === '/' || p === '') {
     const distIndex = path.join(ROOT, 'dist', 'index.html');
     const USE_DIST = true;
     if (USE_DIST && fs.existsSync(distIndex)) {
-      res.writeHead(302, { Location: '/dist/index.html', 'Cache-Control': 'no-store' });
+      const qs = rawUrl.split('?')[1] || '';
+      res.writeHead(302, { Location: '/dist/index.html' + (qs ? '?' + qs : ''), 'Cache-Control': 'no-store' });
       return res.end();
     }
   }
