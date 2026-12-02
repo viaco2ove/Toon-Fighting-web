@@ -54,12 +54,27 @@ export const useEngErrStore = defineStore('engErr', {
       return { mode, p1, p2, ai, stage: r.stage };
     },
 
-    /** 恢复战斗（静默）：同编队同关卡同难度重来。成功与否看下一局是否再次 engineGone。 */
-    recover() {
+    /** 恢复战斗（静默）：同编队同关卡同难度重来。成功与否看下一局是否再次 engineGone。
+     *  ★ [P2-lite 性能优化] 优先同页重启引擎（复用 wasm Module + VFS 缓存）；
+     *    失败回退整页 reload。 */
+    async recover() {
       this.on = false;
       this.autoTries++;
       try { sessionStorage.setItem('tf-engerr-tries', String(this.autoTries)); } catch { /* 隐私模式忽略 */ }
       const ros = this._roster();
+      try {
+        const { restartEngineInPlace } = await import('../composables/restartEngine.js');
+        const ok = await restartEngineInPlace({
+          mode: ros.mode,
+          stage: ros.stage,
+          ai: ros.ai,
+          p1: ros.p1,
+          p2: ros.p2,
+        });
+        if (ok) return;
+      } catch (e) {
+        console.warn('[tf] 同页重启异常，回退整页 reload', e);
+      }
       const q = new URLSearchParams(location.search);
       const p = new URLSearchParams();
       p.set('mode', ros.mode);

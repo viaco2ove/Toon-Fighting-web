@@ -64,14 +64,28 @@ export async function boot() {
     bootProgress(30, `清单就绪（${n} 个文件）`);
 
     // ④ 探针观测点 + 联动探测 + 恢复上次故事会话
-    // ★ 必须在 auto=1 / ?mode= 分发之前完成：
-    //   否则点「继续挑战」(?auto=1) 重打会丢故事头像/职业/战绩，
-    //   点「重新选人」(?mode=survival) 会丢故事角色池并退化成裸实体包且生存进度分片错位
+    // [P0-4 性能优化] auto=1 直启（续关/重打/静默恢复）不串行死等后端 HTTP 探测：
+    // 先把联动探测放到后台并发跑，同时立即进入 autoStart 启动引擎（若 URL 显式带 ?pack= 已在步骤 ② 挂载完毕）；
+    // 非 auto 路径（主界面/选人屏）仍 await 保证故事角色池就绪再展屏。
     window.__tfPackDir = () => pack.curDir;
     window.__tfConn = useConnStore();
     const { probeConn } = await import('./useConn.js');
-    await probeConn();
-    try { await app.restoreLastSession(); } catch (e) { console.warn('[boot] 会话恢复失败', e); }
+    const connReady = probeConn().then(() => app.restoreLastSession()).catch((e) => {
+      console.warn('[boot] 会话恢复失败', e);
+    });
+    if (q.get('auto') === '1') {
+      app.screen = 'battle';
+      // 若本次无 URL 显式 pack 且缓存还没挂包，等极短超时（800ms）尝试拿会话，超时立刻开打不阻塞
+      await Promise.race([connReady, new Promise((r) => setTimeout(r, 800))]);
+      const explicitPack = q.get('pack');
+      if (explicitPack && pack.curDir !== explicitPack) {
+        const found = pack.list.find((x) => x.dir === explicitPack || x.id === explicitPack);
+        if (found) await pack.usePack(found.dir);
+      }
+      await autoStart(q);
+      return;
+    }
+    await connReady;
     // 若 URL 显式指定 ?pack=，仍以 URL 参数为准（不破坏定向资产集探针）
     const explicitPack = q.get('pack');
     if (explicitPack && pack.curDir !== explicitPack) {
@@ -79,12 +93,7 @@ export async function boot() {
       if (found) await pack.usePack(found.dir);
     }
 
-    // ⑤ 屏幕分发：?auto=1 直启 / ?mode= 选人 / 主界面
-    if (q.get('auto') === '1') {
-      app.screen = 'battle';
-      await autoStart(q);
-      return;
-    }
+    // ⑤ 屏幕分发：?mode= 选人 / 主界面
     const m = q.get('mode');
     if (m && MODES.includes(m)) {
       shared.MODE = m;

@@ -12,6 +12,14 @@ let matchSettled = false;
 let settleCleanupDone = false;
 let rannT = 0;
 
+/** [P2-lite 同页重启] 复位本模块的一次性状态（新一局必须重新结算） */
+export function resetBattleSession() {
+  matchSettled = false;
+  settleCleanupDone = false;
+  clearTimeout(rannT);
+  rannT = 0;
+}
+
 export function aiLabel(v) {
   const n = Math.max(0, Math.round(Number(v) || 0));
   const nm = n <= 0 ? '练习' : n <= 1 ? '简单' : n <= 3 ? '一般' : n <= 6 ? '困难' : '地狱';

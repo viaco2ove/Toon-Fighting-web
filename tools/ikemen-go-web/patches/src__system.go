@@ -2577,7 +2577,12 @@ func (s *System) resetRound() {
 	s.winwaittime = s.fightScreen.round.over_forcewintime
 	s.winskipped = false
 	s.roundNotOverPin = 0
-	s.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1
+	// [P3-1 性能优化] -fastintro：跳过开场等待（原生 introSkipCall 路径：intro=ctrl_time）
+	if sys.cmdFlags != nil && sys.cmdFlags["-fastintro"] != "" {
+		s.intro = s.fightScreen.round.ctrl_time
+	} else {
+		s.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1
+	}
 	s.curRoundTime = s.maxRoundTime
 	s.curPlayTime = 0
 	// Mugen resets the starting ID between matches but not between rounds
@@ -5695,7 +5700,8 @@ func (s *Select) AddChar(def string) *SelectChar {
 	if len(fp) > 0 {
 		sc.preloadSprite = fp
 	}
-	if sys.cfg.Config.BootLoadingMode > 0 {
+	// [P1-1 性能优化] quickvs 直启（带 -p1/-p2）永不展示引擎选人屏，跳过 select.def 全角色 SFF 预载
+	if sys.cfg.Config.BootLoadingMode > 0 || (sys.cmdFlags != nil && sys.cmdFlags["-tfquickvs"] != "") {
 		sc.sff = newSff()
 		sc.anims.updateSff(sc.sff)
 		for k := range s.charSpritePreload {
@@ -5876,7 +5882,8 @@ func (s *Select) AddStage(def string) (*SelectStage, error) {
 	if spr != "" {
 		ss.preloadSprite = spr
 	}
-	if sys.cfg.Config.BootLoadingMode > 0 {
+	// [P1-1 性能优化] quickvs 直启跳过无关舞台 SFF 预载
+	if sys.cfg.Config.BootLoadingMode > 0 || (sys.cmdFlags != nil && sys.cmdFlags["-tfquickvs"] != "") {
 		ss.sff = newSff()
 		ss.anims.updateSff(ss.sff)
 		for k := range s.stageSpritePreload {
@@ -6432,6 +6439,7 @@ func (l *Loader) loadCharacter(pn int, attached bool) int {
 
 	// Load character
 	if !sameChar {
+		fmt.Printf("TF_LOADCHAR:%d,%s\n", pn, cdef)
 		if l.cancelRequested() || l.state == LS_Cancel || sys.gameEnd {
 			return 0
 		}

@@ -524,7 +524,7 @@ patch('char.go', [
   ],
 ]);
 
-// ---- system.go：sys.tfCheat/tfAggr/tfCfgSet/tfCfgParsed/tfProWildAI/tfWildBlockUntil ----
+// ---- system.go：sys 字段 + P1-1 跳过 quickvs 无关角色/舞台预载 + P3-3 加载角色进度埋点 ----
 patch('system.go', [
   [
     '\taiInput    [MaxPlayerNo]AiInput',
@@ -537,6 +537,351 @@ patch('system.go', [
       '\ttfAggr           [4]float32         // 各档攻击欲望 0..1 绝对值（允许 0）\n' +
       '\ttfWildBlockUntil [MaxPlayerNo]int32 // 职业级野 AI 出招被欲望拦截后的短静默截止帧',
     'sys-fields',
+  ],
+  [
+    '\tif sys.cfg.Config.BootLoadingMode > 0 {\n\t\tsc.sff = newSff()',
+    '\t// [P1-1 性能优化] quickvs 直启（带 -p1/-p2）永不展示引擎选人屏，跳过 select.def 全角色 SFF 预载\n' +
+      '\tif sys.cfg.Config.BootLoadingMode > 0 || (sys.cmdFlags != nil && sys.cmdFlags["-tfquickvs"] != "") {\n\t\tsc.sff = newSff()',
+    'skip-quickvs-char-preload',
+  ],
+  [
+    '\tif sys.cfg.Config.BootLoadingMode > 0 {\n\t\tss.sff = newSff()',
+    '\t// [P1-1 性能优化] quickvs 直启跳过无关舞台 SFF 预载\n' +
+      '\tif sys.cfg.Config.BootLoadingMode > 0 || (sys.cmdFlags != nil && sys.cmdFlags["-tfquickvs"] != "") {\n\t\tss.sff = newSff()',
+    'skip-quickvs-stage-preload',
+  ],
+  [
+    '\t// Load character\n\tif !sameChar {',
+    '\t// Load character\n\tif !sameChar {\n\t\tfmt.Printf("TF_LOADCHAR:%d,%s\\n", pn, cdef)',
+    'log-loadchar-stage',
+  ],
+  [
+    '\ts.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1',
+    '\t// [P3-1 性能优化] -fastintro：跳过开场等待（原生 introSkipCall 路径：intro=ctrl_time）\n' +
+      '\tif sys.cmdFlags != nil && sys.cmdFlags["-fastintro"] != "" {\n' +
+      '\t\ts.intro = s.fightScreen.round.ctrl_time\n' +
+      '\t} else {\n' +
+      '\t\ts.intro = s.fightScreen.round.start_waittime + s.fightScreen.round.ctrl_time + 1\n' +
+      '\t}',
+    'fast-intro',
+  ],
+]);
+
+// ---- compiler.go：P1-4 静默非致命 Unknown state controller parameter 刷屏警告 ----
+patch('compiler.go', [
+  [
+    '\t\tif sys.ignoreMostErrors {\n\t\t\tLogMessage(c.charWarn() + msg)\n\t\t} else {',
+    '\t\tif sys.ignoreMostErrors {\n\t\t\t// [P1-4 性能优化] 静默几十条无害参数警告，减少 WASM→JS 桥接日志拷贝\n\t\t\t_ = msg\n\t\t} else {',
+    'mute-unknown-sctrl-warn',
+  ],
+]);
+
+// ---- image.go：P1-2 SFF 一次性内存读取 + 角色精灵延迟解码/按需纹理上传 ----
+patch('image.go', [
+  [
+    'import (\n\t"encoding/binary"',
+    'import (\n\t"bytes"\n\t"encoding/binary"',
+    'import-bytes',
+  ],
+  [
+    '\tsffv1BasePal bool // SFFv1 sprite palette duplicates the base palette\n}',
+    '\tsffv1BasePal bool // SFFv1 sprite palette duplicates the base palette\n' +
+      '\t// [P1-2 性能优化] 精灵按需解码/纹理上传字段\n' +
+      '\ttfDeferUpload  bool    // 加载期暂缓 GPU 纹理上传\n' +
+      '\ttfDirectUpload bool    // 主渲染线程内直接上传纹理（绕开 mainThreadTask 防死锁）\n' +
+      '\ttfLazySff      *Sff    // SFFv2 延迟解码源\n' +
+      '\ttfLazyOfs      int64\n' +
+      '\ttfLazySize     uint32\n' +
+      '\ttfLazySrc      *Sprite // size==0 共享精灵的延迟目标\n' +
+      '\ttfPendPx       []byte  // 已解码像素但尚未上传 GPU\n' +
+      '\ttfPendW        int32\n' +
+      '\ttfPendH        int32\n' +
+      '\ttfPendD        int32\n' +
+      '}',
+    'sprite-lazy-fields',
+  ],
+  [
+    'func (s *Sprite) isBlank() bool {\n\treturn s.Tex == nil || s.Size[0] == 0 || s.Size[1] == 0\n}',
+    'func tfIsHotSpr(g uint16) bool {\n' +
+      '\treturn g == 0 || g == 5 || g == 20 || g == 9000 || g == 5000\n' +
+      '}\n\n' +
+      '// [P1-2 性能优化] 渲染前确保纹理已就绪（仅在主渲染线程调用，零死锁）\n' +
+      'func (s *Sprite) tfEnsureTex() {\n' +
+      '\tif s == nil || s.Tex != nil {\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tif s.tfLazySrc != nil {\n' +
+      '\t\tsrc := s.tfLazySrc\n' +
+      '\t\ts.tfLazySrc = nil\n' +
+      '\t\tsrc.tfEnsureTex()\n' +
+      '\t\ts.Tex = src.Tex\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tif s.tfLazySff != nil {\n' +
+      '\t\tsff := s.tfLazySff\n' +
+      '\t\tofs, sz := s.tfLazyOfs, s.tfLazySize\n' +
+      '\t\ts.tfLazySff = nil\n' +
+      '\t\tif sff.tfRaw != nil {\n' +
+      '\t\t\ts.tfDeferUpload = false\n' +
+      '\t\t\ts.tfDirectUpload = true\n' +
+      '\t\t\t_ = s.readV2(bytes.NewReader(sff.tfRaw), ofs, sz)\n' +
+      '\t\t\ts.tfDirectUpload = false\n' +
+      '\t\t}\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tif len(s.tfPendPx) > 0 {\n' +
+      '\t\tpx, w, h, d := s.tfPendPx, s.tfPendW, s.tfPendH, s.tfPendD\n' +
+      '\t\ts.tfPendPx = nil\n' +
+      '\t\tif d == 8 {\n' +
+      '\t\t\ts.Tex = gfx.newTexture(w, h, 8, false)\n' +
+      '\t\t} else {\n' +
+      '\t\t\ts.Tex = gfx.newTexture(w, h, d, sys.cfg.Video.RGBSpriteBilinearFilter)\n' +
+      '\t\t}\n' +
+      '\t\ts.Tex.SetData(px)\n' +
+      '\t}\n' +
+      '}\n\n' +
+      'func (s *Sprite) isBlank() bool {\n' +
+      '\tif s.Size[0] == 0 || s.Size[1] == 0 {\n' +
+      '\t\treturn true\n' +
+      '\t}\n' +
+      '\tif s.Tex == nil {\n' +
+      '\t\ts.tfEnsureTex()\n' +
+      '\t}\n' +
+      '\treturn s.Tex == nil\n' +
+      '}',
+    'sprite-lazy-ensure',
+  ],
+  [
+    '\tsys.mainThreadTask <- func() {\n\t\ts.Tex = src.Tex\n\t}',
+    '\tif src.Tex == nil && (src.tfLazySff != nil || len(src.tfPendPx) > 0 || src.tfLazySrc != nil) {\n' +
+      '\t\ts.tfLazySrc = src\n' +
+      '\t} else {\n' +
+      '\t\tsys.mainThreadTask <- func() {\n' +
+      '\t\t\ts.Tex = src.Tex\n' +
+      '\t\t}\n' +
+      '\t}',
+    'sharecopy-lazy',
+  ],
+  [
+    '\tsys.mainThreadTask <- func() {\n\t\ts.Tex = gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)\n\t\ts.Tex.SetData(px)\n\t}',
+    '\tif s.tfDirectUpload {\n' +
+      '\t\ts.Tex = gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)\n' +
+      '\t\ts.Tex.SetData(px)\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tif s.tfDeferUpload {\n' +
+      '\t\ts.tfPendPx = px\n' +
+      '\t\ts.tfPendW, s.tfPendH, s.tfPendD = int32(s.Size[0]), int32(s.Size[1]), 8\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tsys.mainThreadTask <- func() {\n' +
+      '\t\ts.Tex = gfx.newTexture(int32(s.Size[0]), int32(s.Size[1]), 8, false)\n' +
+      '\t\ts.Tex.SetData(px)\n' +
+      '\t}',
+    'setpxl-lazy',
+  ],
+  [
+    '\tsys.mainThreadTask <- func() {\n\t\ts.Tex = gfx.newTexture(sprWidth, sprHeight, sprDepth, sys.cfg.Video.RGBSpriteBilinearFilter)\n\t\ts.Tex.SetData(data)\n\t}',
+    '\tif s.tfDirectUpload {\n' +
+      '\t\ts.Tex = gfx.newTexture(sprWidth, sprHeight, sprDepth, sys.cfg.Video.RGBSpriteBilinearFilter)\n' +
+      '\t\ts.Tex.SetData(data)\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tif s.tfDeferUpload {\n' +
+      '\t\ts.tfPendPx = data\n' +
+      '\t\ts.tfPendW, s.tfPendH, s.tfPendD = sprWidth, sprHeight, sprDepth\n' +
+      '\t\treturn\n' +
+      '\t}\n' +
+      '\tsys.mainThreadTask <- func() {\n' +
+      '\t\ts.Tex = gfx.newTexture(sprWidth, sprHeight, sprDepth, sys.cfg.Video.RGBSpriteBilinearFilter)\n' +
+      '\t\ts.Tex.SetData(data)\n' +
+      '\t}',
+    'setraw-lazy',
+  ],
+  [
+    'func (s *Sprite) Draw(x, y, xscale, yscale float32, rxadd float32, rot Rotation, projectionMode int32, fLength float32, fx *PalFX, window *[4]int32) {',
+    'func (s *Sprite) Draw(x, y, xscale, yscale float32, rxadd float32, rot Rotation, projectionMode int32, fLength float32, fx *PalFX, window *[4]int32) {\n' +
+      '\tif s.Tex == nil {\n' +
+      '\t\ts.tfEnsureTex()\n' +
+      '\t}',
+    'draw-ensure-tex',
+  ],
+  [
+    '\tdebugMissing map[[2]uint16]bool // Sprites not found by animations\n}',
+    '\tdebugMissing map[[2]uint16]bool // Sprites not found by animations\n' +
+      '\ttfRaw        []byte             // [P1-2] 完整 SFF 字节（供 SFFv2 精灵按需解码）\n' +
+      '}',
+    'sff-raw-field',
+  ],
+  [
+    '\tvar lofs, tofs uint32\n\tif err := s.header.Read(f, &lofs, &tofs); err != nil {\n\t\treturn nil, err\n\t}\n\n\t// Load SFFv2 palettes\n\tif err := s.loadPalettes(f, lofs); err != nil {\n\t\treturn nil, err\n\t}\n\n\t// Load sprites\n\tspriteList := make([]*Sprite, int(s.header.NumberOfSprites))\n\tvar prev *Sprite\n\tshofs := int64(s.header.FirstSpriteHeaderOffset)\n\tfor i := 0; i < len(spriteList); i++ {\n\t\tif loadingCanceled() {\n\t\t\treturn nil, ErrLoadingCanceled\n\t\t}\n\t\tf.Seek(shofs, 0)\n\t\tspriteList[i] = newSprite()\n\t\tvar xofs, size uint32\n\t\tvar indexOfPrevious uint16\n\t\tswitch s.header.Version[0] {\n\t\tcase 1:\n\t\t\tif err := spriteList[i].readHeader(f, &xofs, &size,\n\t\t\t\t&indexOfPrevious); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\tcase 2:\n\t\t\tif err := spriteList[i].readHeaderV2(f, &xofs, &size,\n\t\t\t\tlofs, tofs, &indexOfPrevious); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t}\n\t\tif size == 0 {\n\t\t\tif int(indexOfPrevious) < i {\n\t\t\t\tdst, src := spriteList[i], spriteList[int(indexOfPrevious)]\n\t\t\t\tif loadingCanceled() {\n\t\t\t\t\treturn nil, ErrLoadingCanceled\n\t\t\t\t}\n\t\t\t\t// Moved to shareCopy() itself\n\t\t\t\t//sys.mainThreadTask <- func() {\n\t\t\t\tdst.shareCopy(src)\n\t\t\t\t//}\n\t\t\t} else {\n\t\t\t\tspriteList[i].palidx = 0 // index out of range\n\t\t\t}\n\t\t} else {\n\t\t\tswitch s.header.Version[0] {\n\t\t\tcase 1:\n\t\t\t\tisCharFirstSprite := char && (prev == nil || spriteList[i].Group == 0 && spriteList[i].Number == 0)\n\t\t\t\tif err := spriteList[i].read(f, &s.header, shofs+32, size,\n\t\t\t\t\txofs, prev, &s.palList, isCharFirstSprite); err != nil {\n\t\t\t\t\treturn nil, err\n\t\t\t\t}\n\t\t\t\tif isActPal {\n\t\t\t\t\tif spriteList[i].Group == 0 && spriteList[i].Number == 0 {\n\t\t\t\t\t\tspriteList[i].Pal = nil\n\t\t\t\t\t\tspriteList[i].palidx = 0\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\tcase 2:\n\t\t\t\tif err := spriteList[i].readV2(f, int64(xofs), size); err != nil {\n\t\t\t\t\treturn nil, err\n\t\t\t\t}\n\t\t\t}\n\t\t\tprev = spriteList[i]\n\t\t}',
+    '\t// [P1-2 性能优化] 一次性将 SFF 读入内存，消除 5000+ 次跨 JS VFS 边界的 Seek/Read\n' +
+      '\traw, err := io.ReadAll(f)\n' +
+      '\tif err != nil {\n' +
+      '\t\treturn nil, err\n' +
+      '\t}\n' +
+      '\tbr := bytes.NewReader(raw)\n' +
+      '\tvar lofs, tofs uint32\n' +
+      '\tif err := s.header.Read(br, &lofs, &tofs); err != nil {\n' +
+      '\t\treturn nil, err\n' +
+      '\t}\n' +
+      '\tif char && s.header.Version[0] == 2 {\n' +
+      '\t\ts.tfRaw = raw\n' +
+      '\t}\n\n' +
+      '\t// Load SFFv2 palettes\n' +
+      '\tif err := s.loadPalettes(br, lofs); err != nil {\n' +
+      '\t\treturn nil, err\n' +
+      '\t}\n\n' +
+      '\t// Load sprites\n' +
+      '\tspriteList := make([]*Sprite, int(s.header.NumberOfSprites))\n' +
+      '\tvar prev *Sprite\n' +
+      '\tshofs := int64(s.header.FirstSpriteHeaderOffset)\n' +
+      '\tfor i := 0; i < len(spriteList); i++ {\n' +
+      '\t\tif loadingCanceled() {\n' +
+      '\t\t\treturn nil, ErrLoadingCanceled\n' +
+      '\t\t}\n' +
+      '\t\tbr.Seek(shofs, 0)\n' +
+      '\t\tspriteList[i] = newSprite()\n' +
+      '\t\tvar xofs, size uint32\n' +
+      '\t\tvar indexOfPrevious uint16\n' +
+      '\t\tswitch s.header.Version[0] {\n' +
+      '\t\tcase 1:\n' +
+      '\t\t\tif err := spriteList[i].readHeader(br, &xofs, &size,\n' +
+      '\t\t\t\t&indexOfPrevious); err != nil {\n' +
+      '\t\t\t\treturn nil, err\n' +
+      '\t\t\t}\n' +
+      '\t\tcase 2:\n' +
+      '\t\t\tif err := spriteList[i].readHeaderV2(br, &xofs, &size,\n' +
+      '\t\t\t\tlofs, tofs, &indexOfPrevious); err != nil {\n' +
+      '\t\t\t\treturn nil, err\n' +
+      '\t\t\t}\n' +
+      '\t\t}\n' +
+      '\t\tif size == 0 {\n' +
+      '\t\t\tif int(indexOfPrevious) < i {\n' +
+      '\t\t\t\tdst, src := spriteList[i], spriteList[int(indexOfPrevious)]\n' +
+      '\t\t\t\tif loadingCanceled() {\n' +
+      '\t\t\t\t\treturn nil, ErrLoadingCanceled\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t\tdst.shareCopy(src)\n' +
+      '\t\t\t} else {\n' +
+      '\t\t\t\tspriteList[i].palidx = 0 // index out of range\n' +
+      '\t\t\t}\n' +
+      '\t\t} else {\n' +
+      '\t\t\tswitch s.header.Version[0] {\n' +
+      '\t\t\tcase 1:\n' +
+      '\t\t\t\tisCharFirstSprite := char && (prev == nil || spriteList[i].Group == 0 && spriteList[i].Number == 0)\n' +
+      '\t\t\t\tif char && !tfIsHotSpr(spriteList[i].Group) {\n' +
+      '\t\t\t\t\tspriteList[i].tfDeferUpload = true\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t\tif err := spriteList[i].read(br, &s.header, shofs+32, size,\n' +
+      '\t\t\t\t\txofs, prev, &s.palList, isCharFirstSprite); err != nil {\n' +
+      '\t\t\t\t\treturn nil, err\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t\tif isActPal {\n' +
+      '\t\t\t\t\tif spriteList[i].Group == 0 && spriteList[i].Number == 0 {\n' +
+      '\t\t\t\t\t\tspriteList[i].Pal = nil\n' +
+      '\t\t\t\t\t\tspriteList[i].palidx = 0\n' +
+      '\t\t\t\t\t}\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\tcase 2:\n' +
+      '\t\t\t\tif char && !tfIsHotSpr(spriteList[i].Group) {\n' +
+      '\t\t\t\t\t// 非高频组跳过开局 PNG/RLE 解码，首次渲染时由 tfEnsureTex 原地解码\n' +
+      '\t\t\t\t\tspriteList[i].tfLazySff = s\n' +
+      '\t\t\t\t\tspriteList[i].tfLazyOfs = int64(xofs)\n' +
+      '\t\t\t\t\tspriteList[i].tfLazySize = size\n' +
+      '\t\t\t\t} else {\n' +
+      '\t\t\t\t\tif err := spriteList[i].readV2(br, int64(xofs), size); err != nil {\n' +
+      '\t\t\t\t\t\treturn nil, err\n' +
+      '\t\t\t\t\t}\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t}\n' +
+      '\t\t\tprev = spriteList[i]\n' +
+      '\t\t}',
+    'loadsff-lazy',
+  ],
+]);
+
+// ---- sound.go：P1-3 SND 一次性内存索引 + 首次播放按需解码 + 静音跳过 ----
+patch('sound.go', [
+  [
+    'type Snd struct {\n\ttable     map[[2]int32]*Sound\n\tver, ver2 uint16\n\tfilename  string\n}',
+    'type tfBytesRSC struct{ *bytes.Reader }\n' +
+      'func (tfBytesRSC) Close() error { return nil }\n\n' +
+      'type Snd struct {\n\ttable     map[[2]int32]*Sound\n\tver, ver2 uint16\n\tfilename  string\n' +
+      '\ttfRaw     []byte                 // [P1-3] SND 原始字节，按需解码\n' +
+      '\ttfLazy    map[[2]int32][2]uint32 // group,num -> {dataOffset, subFileLength}\n' +
+      '}',
+    'snd-lazy-fields',
+  ],
+  [
+    '\tbuf := make([]byte, 12)\n\tvar n int\n\tif n, err = f.Read(buf); err != nil {\n\t\treturn nil, err\n\t}\n\tif string(buf[:n]) != "ElecbyteSnd\\x00" {\n\t\treturn nil, Error("Unrecognized SND file, invalid header")\n\t}\n\tread := func(x interface{}) error {\n\t\treturn binary.Read(f, binary.LittleEndian, x)\n\t}',
+    '\t// [P1-3 性能优化] 一次读入内存消除逐条 JS VFS 系统调用；全量加载(max==0)走目录索引+按需解码\n' +
+      '\traw, err := io.ReadAll(f)\n' +
+      '\tif err != nil {\n' +
+      '\t\treturn nil, err\n' +
+      '\t}\n' +
+      '\tbr := tfBytesRSC{bytes.NewReader(raw)}\n' +
+      '\tbuf := make([]byte, 12)\n' +
+      '\tvar n int\n' +
+      '\tif n, err = br.Read(buf); err != nil {\n' +
+      '\t\treturn nil, err\n' +
+      '\t}\n' +
+      '\tif string(buf[:n]) != "ElecbyteSnd\\x00" {\n' +
+      '\t\treturn nil, Error("Unrecognized SND file, invalid header")\n' +
+      '\t}\n' +
+      '\tread := func(x interface{}) error {\n' +
+      '\t\treturn binary.Read(br, binary.LittleEndian, x)\n' +
+      '\t}\n' +
+      '\tif max == 0 {\n' +
+      '\t\ts.tfRaw = raw\n' +
+      '\t\ts.tfLazy = make(map[[2]int32][2]uint32)\n' +
+      '\t}',
+    'snd-readall',
+  ],
+  [
+    '\tfor i := uint32(0); i < loops; i++ {\n\t\tf.Seek(int64(subHeaderOffset), 0)',
+    '\tfor i := uint32(0); i < loops; i++ {\n\t\tbr.Seek(int64(subHeaderOffset), 0)',
+    'snd-seek-br',
+  ],
+  [
+    '\t\t\tif exists {\n\t\t\t\tLogMessage("WARNING: Duplicate sound key in %v: %v,%v (index %v ignored)", filename, num[0], num[1], i)\n\t\t\t} else {\n\t\t\t\ttmp, err := readSound(f, subFileLength)',
+    '\t\t\tif exists {\n\t\t\t\tLogMessage("WARNING: Duplicate sound key in %v: %v,%v (index %v ignored)", filename, num[0], num[1], i)\n\t\t\t} else if max == 0 {\n' +
+      '\t\t\t\tif _, lazyExists := s.tfLazy[num]; !lazyExists {\n' +
+      '\t\t\t\t\tdataOfs := subHeaderOffset + 16\n' +
+      '\t\t\t\t\tif uint64(dataOfs)+uint64(subFileLength) <= uint64(len(raw)) {\n' +
+      '\t\t\t\t\t\ts.tfLazy[num] = [2]uint32{dataOfs, subFileLength}\n' +
+      '\t\t\t\t\t}\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t} else {\n\t\t\t\ttmp, err := readSound(br, subFileLength)',
+    'snd-lazy-index',
+  ],
+  [
+    'func (s *Snd) Get(gn [2]int32) *Sound {\n\treturn s.table[gn]\n}',
+    'func (s *Snd) Get(gn [2]int32) *Sound {\n' +
+      '\tif snd, ok := s.table[gn]; ok {\n' +
+      '\t\treturn snd\n' +
+      '\t}\n' +
+      '\tif s.tfLazy != nil {\n' +
+      '\t\tif meta, ok := s.tfLazy[gn]; ok {\n' +
+      '\t\t\tif sys.cfg.Sound.MasterVolume == 0 || sys.cfg.Sound.WavVolume == 0 {\n' +
+      '\t\t\t\treturn nil\n' +
+      '\t\t\t}\n' +
+      '\t\t\tdelete(s.tfLazy, gn)\n' +
+      '\t\t\tif int(meta[0])+int(meta[1]) <= len(s.tfRaw) {\n' +
+      '\t\t\t\ttmp, err := readSound(tfBytesRSC{bytes.NewReader(s.tfRaw[meta[0]:meta[0]+meta[1]])}, meta[1])\n' +
+      '\t\t\t\tif err == nil {\n' +
+      '\t\t\t\t\ts.table[gn] = tmp\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t}\n' +
+      '\t\t\tif len(s.tfLazy) == 0 {\n' +
+      '\t\t\t\ts.tfRaw = nil\n' +
+      '\t\t\t}\n' +
+      '\t\t\treturn s.table[gn]\n' +
+      '\t\t}\n' +
+      '\t}\n' +
+      '\treturn nil\n' +
+      '}',
+    'snd-lazy-get',
   ],
 ]);
 

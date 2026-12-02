@@ -65,6 +65,8 @@ function normalizeSettings(s) {
       headAvatar: !(s.battle && s.battle.headAvatar === 'off'),
       padui: !(s.battle && s.battle.padui === false),
       difficulty: [1, 3, 6, 8].includes(s.battle && s.battle.difficulty) ? s.battle.difficulty : 3,
+      /** [P3-1 性能优化] 快速开战：跳过引擎开场 Intro 等待（真机省 ~5s） */
+      fastIntro: !(s.battle && s.battle.fastIntro === false),
     },
     /** ★ v3.7 可配置 AI 参数（系统设置「游戏玩法」）：
      *  aiProfile[<难度>] = { cheat: 作弊率 0..100(%), aggr: 攻击欲望 0..100(%) }

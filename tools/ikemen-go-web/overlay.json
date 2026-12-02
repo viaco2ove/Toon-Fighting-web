@@ -1,8 +1,11 @@
 {
  "Replace": {
   "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/char.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__char.go",
+  "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/compiler.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__compiler.go",
+  "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/image.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__image.go",
   "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/input.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__input.go",
   "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/select_params.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__select_params.go",
+  "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/sound.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__sound.go",
   "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-WebMUGEN-2.0/ikemen-go-web/src/system.go": "D:/Users/viaco/tools/Toonflow-game/Toonflow-game-plugin-ex/Toon-Fighting-web/tools/ikemen-go-web/patches/src__system.go"
  }
 }

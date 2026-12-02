@@ -7,8 +7,24 @@ import { settleCleanup } from './battleLayer.js';
 let coverOn = false;
 let engineGoneDone = false;
 let engineStartedFlag = false;
+// [P2-lite 同页重启] 黑屏探测状态提升为模块级，供 resetWatchdogSession 复位
+let blackRun = 0;
+let blackHandled = false;
+let blackLastLum = -1;
+let blackLastChange = Date.now();
 
 export function setWatchdogEngineStarted(v) { engineStartedFlag = v; window.__tfWatchdogStarted = !!v; }
+
+/** [P2-lite 同页重启] 复位看门狗的一次性状态（新一局允许再次自愈） */
+export function resetWatchdogSession() {
+  engineGoneDone = false;
+  blackRun = 0;
+  blackHandled = false;
+  blackLastLum = -1;
+  blackLastChange = Date.now();
+  engineStartedFlag = false;
+  window.__tfWatchdogStarted = false;
+}
 
 function setCover(on, why) {
   coverOn = on;
@@ -116,9 +132,8 @@ export function installWatchdog() {
       return sum / (px.length / 4);
     } catch (e) { return -1; }
   };
-  let blackRun = 0, blackHandled = false, blackLastLum = -1, blackLastChange = Date.now();
-  setInterval(() => {
-    if (!engineStartedFlag) return;
+  // [P2-lite] blackRun/blackHandled/blackLastLum/blackLastChange 为模块级（供 resetWatchdogSession 复位）
+  setInterval(() => {    if (!engineStartedFlag) return;
     if (window.__tfMatchSettled || blackHandled || engineGoneDone) return;
     if (!window.__tfFightReady) { blackRun = 0; return; }
     // ★ v3 修正（真机实锤：进战斗一会弹佐助加载中然后回主界面）：

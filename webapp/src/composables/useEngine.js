@@ -54,10 +54,12 @@ export function useEngine() {
     // expected」面板）——必须校验 instanceof，非法就落回流式/全量路径（HTTP 缓存
     // + V8 code cache 命中下流式也只需 ~1.4s，不会退化）。
     if (typeof WebAssembly !== 'undefined' && window.__tfWasmModule instanceof WebAssembly.Module) {
-      onProgress && onProgress(100, '引擎已就绪（预热）');
+      onProgress && onProgress(30, '引擎已就绪（预热命中）');
       try {
+        // ★ P0-1 修复：WebAssembly.instantiate(Module, imports) 按标准直接返回 Instance 本身
+        // （传 BufferSource 才返回 {module, instance}）；旧代码取 r.instance 导致 100% 拿到 undefined
         const r = await WebAssembly.instantiate(window.__tfWasmModule, go.importObject);
-        const inst = r && r.instance;
+        const inst = r instanceof WebAssembly.Instance ? r : (r && r.instance);
         if (inst instanceof WebAssembly.Instance) {
           window.__tfWasmInstantiatedFrom = 'preheat'; // 探针观测点
           console.log('[engine] preheat 分支 instance 校验通过，直接实例化');
@@ -71,7 +73,7 @@ export function useEngine() {
       }
     }
 
-    onProgress && onProgress(32, '下载引擎镜像');
+    onProgress && onProgress(12, '下载引擎镜像');
     const res = await fetch('/ikemen.wasm');
     const total = Number(res.headers.get('Content-Length')) || 24 * 1024 * 1024;
     const mime = res.headers.get('Content-Type') || '';
@@ -84,13 +86,13 @@ export function useEngine() {
         const tap = new TransformStream({
           transform(chunk, controller) {
             got += chunk.byteLength;
-            onProgress && onProgress(32 + 68 * (got / total), `下载并编译引擎 ${(got / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(0)} MB`);
+            onProgress && onProgress(12 + 20 * (got / total), `下载并编译引擎 ${(got / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(0)} MB`);
             controller.enqueue(chunk);
           },
         });
         const tapRes = new Response(res.body.pipeThrough(tap), { headers: res.headers });
         window.__tfWasmInstantiatedFrom = 'streaming'; // 探针观测点
-        onProgress && onProgress(100, '边下载边编译引擎');
+        onProgress && onProgress(32, '编译并初始化引擎');
         const { instance } = await WebAssembly.instantiateStreaming(tapRes, go.importObject);
         console.log('[engine] streaming 分支返回 instance instanceof=',
           instance instanceof WebAssembly.Instance, Object.prototype.toString.call(instance)); // 探针观测
@@ -109,7 +111,7 @@ export function useEngine() {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value); got += value.length;
-        onProgress && onProgress(32 + 68 * (got / total), `下载引擎镜像 ${(got / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(0)} MB`);
+        onProgress && onProgress(12 + 20 * (got / total), `下载引擎镜像 ${(got / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(0)} MB`);
       }
     } else {
       const buf = await res.arrayBuffer(); chunks.push(new Uint8Array(buf)); got = buf.byteLength;
@@ -118,7 +120,7 @@ export function useEngine() {
     let at = 0;
     for (const c of chunks) { wasmBytes.set(c, at); at += c.length; }
 
-    onProgress && onProgress(100, '编译并启动引擎');
+    onProgress && onProgress(32, '编译并启动引擎');
     window.__tfWasmInstantiatedFrom = 'full'; // 探针观测点
     const { instance } = await WebAssembly.instantiate(wasmBytes, go.importObject);
     console.log('[engine] full 分支返回 instance instanceof=',
@@ -136,20 +138,37 @@ export function useEngine() {
  *  把「旧实例+新页面预热 Module」双份叠加的峰值砍掉一份。
  *  ⚠️ 只在真正要离开本页（navigate/reload）前调用一次；幂等。
  *  放本文件（引擎生命周期本家）避免 survEnd→beginMatch→useWatchdog→engErr 循环依赖。 */
-export function teardownEngine() {
+export function teardownEngine(opts = {}) {
   if (window.__tfTeardownDone) return;
   window.__tfTeardownDone = Date.now(); // 探针观测点
   try {
     const go = window.__tfGo;
     if (go) {
+      // [P2-lite] 标记「本次退出是主动回收」：旧实例 go.run() 的 promise 稍后 resolve 时
+      // beginMatch 的 .then(() => engineGone(...)) 必须跳过，否则会误判「引擎已退出」
+      // 并把刚起来的新一局当成异常拉去自愈（真机第 7 局 engineGone=1 的根因）。
+      try { go.__tfManualExit = true; } catch { }
       try { go.exit && go.exit(0); } catch { /* 已退出 */ }
       try { go._scheduledTimeouts && go._scheduledTimeouts.clear(); } catch { }
       try { go.exited = true; } catch { }
+      // [P2-lite 内存治理] 旧实例的 wasm 线性内存（数百 MB 级）必须彻底断引用，
+      // 否则 Go runtime 的 GC 收不回 → 同页连局 PSS 一路涨（实测 5 局 +124MB）→ OOM 风险。
+      // wasm_exec.js 的 exit 里 delete this._inst/_values/... 只清实例侧引用，
+      // 宿主侧 go.mem（ArrayBuffer）仍被本对象持有，这里一并摘掉。
+      try { go._inst = null; } catch { }
+      try { go._values = null; } catch { }
+      try { go._goRefCounts = null; } catch { }
+      try { go._ids = null; } catch { }
+      try { go._idPool = null; } catch { }
+      try { go.mem = null; } catch { }
+      try { go._pendingEvent = null; } catch { }
     }
     window.__tfGo = null;
-    // 摘预热 Module（24MB 编译产物）：下页会重编（V8 code cache 命中只需 ~1.4s），
-    // 本页死前少背一份
-    window.__tfWasmModule = null;
+    // [P2-lite 同页重启] keepModule=true 时保留已编译 Module（24MB 编译产物）：
+    // 同页重启复用它做实例化（毫秒级），省掉一次完整重编；整页导航才摘除。
+    if (!opts.keepModule) {
+      window.__tfWasmModule = null;
+    }
     // 引擎会话态引用全清
     window.__tfFightReady = false;
     window.__tfWatchdogStarted = false;
@@ -157,5 +176,10 @@ export function teardownEngine() {
   } catch { /* 回收失败不影响导航 */ }
   // 尽力触发 GC（Chrome 需 --js-flags；普通环境是 no-op，无损）
   try { window.gc && window.gc(); } catch { }
-  console.log('[tf] teardownEngine 完成（旧实例已摘除）');
+  console.log('[tf] teardownEngine 完成（旧实例已摘除' + (opts.keepModule ? '，保留 wasm Module' : '') + '）');
+}
+
+/** [P2-lite 同页重启] 回收旧引擎但保留已编译 wasm Module（供同页重启复用） */
+export function teardownEngineKeepModule() {
+  teardownEngine({ keepModule: true });
 }

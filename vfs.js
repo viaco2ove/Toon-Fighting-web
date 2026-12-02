@@ -1282,21 +1282,17 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
 
     await Promise.all(preloadList.map(p => fetchFile(p).catch(() => {})));
 
-    // Warm the cache in the background: without this, the first use of any
-    // file mid-fight (a sound effect, a hit spark sheet) blocks the game
-    // loop on a network fetch - felt as a random tiny freeze. Limited
-    // concurrency so boot-critical fetches still win the bandwidth race.
+    // [P0-2 性能优化 2026-12-02] 核心白名单预取：
+    // 旧逻辑全量拉取 manifest 全部 489 个文件（92.7MB，含 5 个兜底角色与 9 个无关舞台），
+    // 与引擎启动同步抢占 IO/CPU 并白占 ~90MB 内存。现在只预取引擎启动必读的核心脚本/数据/字体，
+    // 角色与舞台改为按需懒加载 + 选人屏定向预取（ikemenVfsPrefetchPrefix）。
     if (!data.pack) {
-      const pending = [...manifest.keys()];
-      // Each file's size as it is NOW, the same numbers the total is made of:
-      // the engine writes files during boot (save/config.ini), and a write
-      // takes the file out of the manifest, so a worker that looked the size
-      // up later added 0 and the strip ended at "33.0 / 33.0 MB", never
-      // "complete.".
+      const isCore = (p) => /^(data\/|external\/|font\/|sound\/system)/i.test(p);
+      const pending = [...manifest.keys()].filter(isCore);
       const sizes = new Map(pending.map((p) => [p, manifest.get(p) || 0]));
       const totalBytes = pending.reduce((n, p) => n + sizes.get(p), 0);
       let doneBytes = 0;
-      const workers = Array.from({ length: 4 }, async () => {
+      const workers = Array.from({ length: 2 }, async () => {
         while (pending.length) {
           const vpath = pending.shift();
           const size = sizes.get(vpath);
@@ -1307,8 +1303,35 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
           if (onProgress) onProgress(doneBytes, totalBytes);
         }
       });
-      Promise.all(workers).then(() => console.log('[vfs] background prefetch complete'));
+      Promise.all(workers).then(() => console.log('[vfs] core prefetch complete (' + (totalBytes / 1e6).toFixed(1) + ' MB)'));
     }
+
+    // [P0-3 性能优化 2026-12-02] 按路径前缀定向预取（选人屏确定 P1/P2 后提前把本局角色拉进内存）
+    globalThis.ikemenVfsPrefetchPrefix = function (prefixes) {
+      const list = Array.isArray(prefixes) ? prefixes.filter(Boolean).map((x) => norm(x).toLowerCase()) : [];
+      if (!list.length) return Promise.resolve(0);
+      const match = (vp) => {
+        const lo = vp.toLowerCase();
+        return list.some((pre) => lo.startsWith(pre));
+      };
+      const todo = [];
+      for (const vp of mounts.keys()) { if (match(vp) && !contents.has(vp)) todo.push(vp); }
+      for (const vp of manifest.keys()) { if (match(vp) && !contents.has(vp) && !mounts.has(vp)) todo.push(vp); }
+      if (!todo.length) return Promise.resolve(0);
+      let fetched = 0;
+      const workers = Array.from({ length: 2 }, async () => {
+        while (todo.length) {
+          const vp = todo.shift();
+          if (!contents.has(vp)) {
+            try { await fetchFile(vp); fetched++; } catch {}
+          }
+        }
+      });
+      return Promise.all(workers).then(() => {
+        if (fetched > 0) console.log('[vfs] targeted prefetch done:', fetched, 'files');
+        return fetched;
+      });
+    };
 
     // Combined Build ID: shipped manifest + every browser-side mod's bytes +
     // the effective theme. The boot page displays it and the netplay

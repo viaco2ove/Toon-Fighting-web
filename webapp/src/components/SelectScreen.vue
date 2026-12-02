@@ -149,6 +149,19 @@ function rotateOrder(s) {
   selToast('出场顺序已修改 ⇄');
 }
 
+// [P0-3 性能优化] 选人确定时后台定向预拉已选角色与舞台到 VFS 内存，掩盖开打时 20~30MB 磁盘/HTTP IO
+function prefetchSelected(includeP2) {
+  try {
+    if (typeof window.ikemenVfsPrefetchPrefix !== 'function') return;
+    const rs = resolveSlots();
+    const ids = new Set(rs.p1 || []);
+    if (includeP2) (rs.p2 || []).forEach((id) => ids.add(id));
+    const prefixes = ['stages/kfm'];
+    for (const id of ids) if (id) prefixes.push('chars/' + id + '/');
+    window.ikemenVfsPrefetchPrefix(prefixes);
+  } catch { /* 预取失败不影响开打 */ }
+}
+
 function lightPunch(s) {
   if (s === 1) {
     if (sel.phase === 1) {
@@ -157,6 +170,7 @@ function lightPunch(s) {
       sel.activeSlot = sel.mode === 'survival' ? 'p1-0' : 'p2-0';
       sel.randSlots = []; sel.page = 0; sel.pageLock = false;
       selToast(sel.mode === 'survival' ? '我方已确定：对手由系统按资产集随机' : '我方已确定，现在选对方的角色');
+      prefetchSelected(sel.mode === 'survival');
     } else {
       sel.phase = 1; sel.activeSlot = 'p1-0'; sel.randSlots = []; sel.page = 0; sel.pageLock = false;
       selToast('已取消确定，回到我方继续选人');
@@ -167,6 +181,7 @@ function lightPunch(s) {
     if (!sel.filled(2)) { selToast('对手还没选人，先在中间名单里挑一个'); return; }
     sel.phase = 3;
     selToast('双方已确定，按【开始】开打');
+    prefetchSelected(true);
   } else if (sel.phase < 2) selToast('先确定我方队员');
   else selToast('已确定，重拳（B）可以取消确定');
 }

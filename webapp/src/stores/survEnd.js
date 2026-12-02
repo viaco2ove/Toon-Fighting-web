@@ -90,8 +90,11 @@ export const useSurvEndStore = defineStore('survEnd', {
     },
 
     /** 重打公共跳转：mode 区分——生存带 stage 链，对战/练习原编队重打；
-     *  keepP2=false 用于生存「下一局」：新关卡应重新抽敌/Boss，不沿用上一关 p2 */
-    _goto(mode, stage, keepP2 = true) {
+     *  keepP2=false 用于生存「下一局」：新关卡应重新抽敌/Boss，不沿用上一关 p2
+     *  ★ [P2-lite 性能优化 2026-12-02] 优先**同页重启引擎**（复用 wasm Module +
+     *    VFS 内存缓存），把「下一局/继续挑战」从整页 reload 的 ~48s 压到数秒；
+     *    同页重启失败 → 回退整页 reload（老链路，绝不把玩家卡死）。 */
+    async _goto(mode, stage, keepP2 = true) {
       const r = this.retry || {};
       const q = new URLSearchParams(location.search);
       const p = new URLSearchParams();
@@ -110,26 +113,47 @@ export const useSurvEndStore = defineStore('survEnd', {
       if (keepP2) put('p2', ros.p2);
       if (r.pack || q.get('pack')) p.set('pack', r.pack || q.get('pack'));
       if (q.get('conn') === '1') { p.set('conn', '1'); if (q.get('session')) p.set('session', q.get('session')); }
+
+      // —— 同页重启优先 ——
+      try {
+        const { restartEngineInPlace } = await import('../composables/restartEngine.js');
+        let p1Ai = 0;
+        try {
+          const { useSettingsStore } = await import('./settings.js');
+          if (mode === 'survival' && useSettingsStore().aiSurvival.on) p1Ai = useSettingsStore().aiSurvival.level;
+        } catch { /* 设置不可用=人控 */ }
+        const ok = await restartEngineInPlace({
+          mode,
+          stage,
+          ai: ros.ai,
+          p1Ai,
+          p1: ros.p1,
+          p2: keepP2 ? ros.p2 : [],
+        });
+        if (ok) return;
+      } catch (e) {
+        console.warn('[tf] 同页重启异常，回退整页 reload', e);
+      }
       teardownEngine(); // [v3.8.2] 导航前回收旧引擎实例（防连局内存峰值被系统杀）
       navigate(location.pathname + '?' + p.toString() + '&auto=1');
     },
 
     /** [败] 继续挑战：原编队重打本局（生存=本关，锁定同对手） */
-    continueRetry() {
+    async continueRetry() {
       const ros = this._roster();
       const mode = ros.mode;
       this.close();
-      this._goto(mode, mode === 'survival'
+      await this._goto(mode, mode === 'survival'
         ? (ros.stage != null ? ros.stage : Number(new URLSearchParams(location.search).get('stage') || 1))
         : null, true);
     },
 
     /** [胜] 下一局：生存=stage+1 续关（新关卡重抽敌）；对战/练习=同编队再来一局 */
-    nextStage() {
+    async nextStage() {
       const ros = this._roster();
       const mode = ros.mode;
       this.close();
-      this._goto(mode, mode === 'survival' ? (ros.stage || 1) + 1 : null, mode !== 'survival');
+      await this._goto(mode, mode === 'survival' ? (ros.stage || 1) + 1 : null, mode !== 'survival');
     },
 
     /** 重新选人：回选人屏（进度保留） */

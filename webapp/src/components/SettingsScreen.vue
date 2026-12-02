@@ -284,6 +284,11 @@ function logoutHint() {
             <option value="6">困难(6)</option>
             <option value="8">地狱(8)</option>
           </select></div>
+        <div class="setting-line"><label>快速开战</label><span class="hint">跳过入场动画</span>
+          <input type="checkbox" id="st-fastintro" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.battle.fastIntro"
+            @change="st.battle.fastIntro = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">跳过开场入场动画与等待（真机约省 5 秒），不影响站位与判定</span></div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           发言 agent 在本页内实现、调用后端大模型接口生成符合角色人设与故事世界观的台词；
           接口出错 / 超时会自动跳过，不影响战斗。发言按角色绑定与职业信息构造提示词。</div>

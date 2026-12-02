@@ -50,6 +50,22 @@ export function installEngineConsoleHook() {
       dispatch('TF_OVER:', 'over');
       dispatch('TF_FIGHT:', 'fight');
       dispatch('TF_ROUND:', 'round');
+      // [P3-3] 真实加载阶段进度推进（消除 wasm 编完卡在 100% 干等的观感）
+      if (!engineState.fightReady) {
+        const setP = (pct, txt) => {
+          const bar = document.getElementById('bar');
+          const p = document.getElementById('pct');
+          const st = document.getElementById('stage-text');
+          if (bar) bar.style.width = pct + '%';
+          if (p) p.textContent = pct + '%';
+          if (st) st.textContent = txt;
+        };
+        if (line.includes('Check D: We are GOOD')) setP(42, '渲染器就绪，初始化脚本');
+        else if (line.includes('Loading module:')) setP(56, '加载战斗模块');
+        else if (line.includes('TF_LOADCHAR:')) setP(74, '加载角色资产');
+        else if (line.includes('TF_AIPROFILE:')) setP(92, '准备进入舞台');
+        else if (line.includes('TF_FIGHT:')) setP(100, '进入战斗');
+      }
       // [v3] TF_TL 的 rs=（回合状态）透出到 window：黑屏探测器只在 rs=2（战斗中）
       // 采样——回合宣告/KO 定格（rs!=2）画面静止+偏暗是常态，不是黑屏
       // （真机实锤：进战斗一会弹佐助加载中然后回主界面 = 定格被误判黑屏）。

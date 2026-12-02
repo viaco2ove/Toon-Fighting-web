@@ -45,6 +45,9 @@ export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
     return 'chars/' + charId + '/' + charId + '.def';
   }
   const argv = ['ikemen', '-config', 'save/user-config.ini'];
+  // [P1-1 性能优化] quickvs 直启标记：引擎据此跳过 select.def 全角色/舞台 SFF 预载
+  // （网页版永不展示引擎原生选人屏/主菜单；不传此标记引擎会白拉全部无关角色 SFF）
+  argv.push('-tfquickvs', '1');
   const p1AiVal = Number(p1Ai) || 0;
   P1.forEach((c, i) => argv.push('-p' + N1[i], charDefPath(c), '-p' + N1[i] + '.ai', String(p1AiVal)));
   P2.forEach((c, i) => argv.push('-p' + N2[i], charDefPath(c), '-p' + N2[i] + '.ai', String(aiVal)));
@@ -60,7 +63,11 @@ export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
     const ap = useSettingsStore().aiProfileArgv();  // v3.8.1 总是返回全档绝对值
     if (ap) argv.push('-aiprofile', ap);
   } catch { /* 设置不可用不影响开打 */ }
-  argv.push('-s', 'stages/kfm.def', '-loadmotif');
+  argv.push('-s', 'stages/kfm.def');
+  // [P3-1 性能优化] 快速开战：引擎开局直接跳过 Intro 等待（原生 introSkipCall 路径）
+  try {
+    if (useSettingsStore().battle.fastIntro) argv.push('-fastintro', '1');
+  } catch { /* 设置不可用不影响开打 */ }
   if (q.get('time')) argv.push('-time', q.get('time'));
   if (q.get('rounds')) argv.push('-rounds', q.get('rounds'));
   return argv;
@@ -131,8 +138,19 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   // 路径直接 return，引擎一退出就永久黑屏卡死，2026-12-01 用户实锤）
   window.__tfRunCalls = (window.__tfRunCalls || 0) + 1; // 探针观测点：run 调用次数（查 Instance expected）
   run()
-    .then(() => engineGone('引擎已退出'))
+    .then(() => {
+      // [P2-lite] 主动回收的旧实例（teardownEngine 打标记）不算异常，不触发自愈链
+      if (go.__tfManualExit) {
+        console.log('[tf] 引擎实例已被主动回收（同页重启），跳过自愈链');
+        return;
+      }
+      engineGone('引擎已退出');
+    })
     .catch((e) => {
+      if (go.__tfManualExit) {
+        console.log('[tf] 引擎实例已被主动回收（同页重启），跳过自愈链');
+        return;
+      }
       window.__tfRunErr = (e && e.stack) || String(e); // 探针观测点：异常栈
       engineGone('引擎异常：' + (e && e.message || e));
     });
