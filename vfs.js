@@ -193,6 +193,28 @@
   function einval(msg) { const e = new Error('EINVAL: ' + (msg || '')); e.code = 'EINVAL'; return e; }
   function enosysErr() { const e = new Error('ENOSYS'); e.code = 'ENOSYS'; return e; }
 
+  // [v3.8.3] Go 的 syscall.mapJSError (fs_js.go:563) 对「code 不在 errnoByCode 表里」
+  // 的错误直接 panic(jsErr) —— 整个 wasm 引擎当场死（真机实锤：切微信→页面 hidden→
+  // 懒加载 fetch 被浏览器取消→TypeError 无 code→引擎 panic 退出）。
+  // 所有交给 Go 的错误对象必须先经 sanitizeErr 归一成标准 POSIX 码。
+  const GO_ERRNO_OK = new Set([
+    'EPERM', 'ENOENT', 'ESRCH', 'EINTR', 'EIO', 'ENXIO', 'E2BIG', 'ENOEXEC',
+    'EBADF', 'ECHILD', 'EAGAIN', 'ENOMEM', 'EACCES', 'EFAULT', 'EBUSY',
+    'EEXIST', 'EXDEV', 'ENODEV', 'ENOTDIR', 'EISDIR', 'EINVAL', 'ENFILE',
+    'EMFILE', 'ENOTTY', 'EFBIG', 'ENOSPC', 'ESPIPE', 'EROFS', 'EMLINK',
+    'EPIPE', 'EDOM', 'ERANGE', 'ENOSYS',
+  ]);
+  function eio(msg) {
+    const e = new Error('EIO: ' + (msg || ''));
+    e.code = 'EIO';
+    return e;
+  }
+  function sanitizeErr(err) {
+    if (err && typeof err.code === 'string' && GO_ERRNO_OK.has(err.code)) return err;
+    const why = (err && (err.message || String(err))) || 'unknown';
+    return eio(why);
+  }
+
   // vpath ("data/system.snd") keyed stores
   const manifest = new Map();   // vpath -> size (remote, not yet fetched)
   // vpath -> size for files that came out of a .pak. Kept SEPARATE from
@@ -355,13 +377,43 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
       // /dist/ikemen-fs/...（404 → 引擎 panic）。不注入时行为与旧版完全一致。
       const url = m ? m.url : ((globalThis.__tfVfsBase || './ikemen-fs/file/') + encodeURIComponent(vpath).replace(/%2F/gi, '/')
         + (globalThis.ikemenAssetStamp ? '?v=' + encodeURIComponent(globalThis.ikemenAssetStamp) : ''));
-      const res = await fetch(url, { cache: 'no-cache' });
+      // [v3.8.3] 页面隐藏时浏览器会取消/挂起 fetch（切前台到微信等）：
+      //   TypeError 无标准 code → Go syscall.mapJSError panic 整个引擎。
+      //   ①页面隐藏时等恢复再重试一次；②仍失败归一为 EIO（按“文件读失败”处理，绝不 panic）。
+      let res;
+      try {
+        res = await fetch(url, { cache: 'no-cache' });
+      } catch (e) {
+        if (typeof document !== 'undefined' && document.hidden) {
+          await new Promise((r) => {
+            const done = () => {
+              document.removeEventListener('visibilitychange', done);
+              setTimeout(r, 0);
+            };
+            document.addEventListener('visibilitychange', done);
+          });
+          try {
+            res = await fetch(url, { cache: 'no-cache' });
+          } catch (e2) {
+            throw sanitizeErr(e2);
+          }
+        } else {
+          throw sanitizeErr(e);
+        }
+      }
       if (!res.ok) throw enoent(vpath);
-      const buf = new Uint8Array(await res.arrayBuffer());
+      let buf;
+      try {
+        buf = new Uint8Array(await res.arrayBuffer());
+      } catch (e) {
+        throw sanitizeErr(e);
+      }
       contents.set(vpath, buf);
       fetching.delete(vpath);
       return buf;
     })();
+    // 失败也要摘缓存：否则同一 vpath 永远拿到同一个 rejected promise（重试失效）
+    p.catch(() => { fetching.delete(vpath); });
     fetching.set(vpath, p);
     return p;
   }
@@ -444,7 +496,7 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
         callback(null, fd);
       };
       if (!contents.has(vpath) && (manifest.has(vpath) || mounts.has(vpath)) && !(flags & O_TRUNC)) {
-        fetchFile(vpath).then(finish, err => callback(err));
+        fetchFile(vpath).then(finish, err => callback(sanitizeErr(err)));
       } else {
         finish();
       }
