@@ -42,7 +42,11 @@ function isModified(lv) {
   return !!st.aiProfile[lv];
 }
 function setCheat(lv, v) {
-  const n = Math.max(0, Math.min(100, Number(v) || 0));
+  const raw = String(v ?? '').trim();
+  if (raw === '') return;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return;
+  const n = Math.max(0, Math.min(100, num));
   const was = st.aiProfile[lv];
   const def = { cheat: AI_CHEAT_D[lv], aggr: AI_AGGR_D[lv] };
   const next = Object.assign({}, was || def, { cheat: n });
@@ -51,7 +55,11 @@ function setCheat(lv, v) {
   st.save();
 }
 function setAggr(lv, v) {
-  const n = Math.max(1, Math.min(100, Number(v) || AI_AGGR_D[lv]));
+  const raw = String(v ?? '').trim();
+  if (raw === '') return;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return;
+  const n = Math.max(0, Math.min(100, num));
   const was = st.aiProfile[lv];
   const def = { cheat: AI_CHEAT_D[lv], aggr: AI_AGGR_D[lv] };
   const next = Object.assign({}, was || def, { aggr: n });
@@ -303,19 +311,29 @@ function logoutHint() {
         </div>
         <div class="hint" style="font-size:11.5px;color:#5d687a;line-height:1.7;margin:10px 0 16px">
           入口照旧：主界面「生存」→选人（P1 选人后不用管，AI 自己打）→开始。闯关进度照常存档。</div>
-        <div class="pane-title" style="margin-top:8px">AI 难度参数（高级）</div>
+        <div class="pane-title" style="margin-top:8px">角色自带 AI</div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">职业级野 AI</label>
+          <input type="checkbox" id="st-prowildai" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.proWildAI"
+            @change="st.proWildAI = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">默认不勾选（屏蔽角色包自带隐藏 AI，完全由下方难度曲线控制）；勾选后放开角色自带职业级野 AI，且其出招触发率按当前档位「攻击欲望」缩放（如 99%=1% 概率不触发、100%=纯血原版、0%=不出手），下一局生效</span>
+        </div>
+        <div class="pane-title" style="margin-top:16px">AI 难度参数（高级）</div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.7;margin:6px 0 14px">
-          每档可单独配置 <b>作弊率</b>（AI 直接执行招式指令的概率，%每帧）与
-          <b>攻击欲望</b>（出招频率/接近意愿的缩放，100%=内置默认）。改完<b>下一局生效</b>。</div>
+          每档可单独配置 <b>作弊率</b>（AI 直接执行招式指令的概率，%每帧，0%=禁用作弊）与
+          <b>攻击欲望</b>（出招频率/接近意愿，0~100% 绝对值，0%=不主动进攻）。改完即时保存，<b>下一局生效</b>。</div>
         <div v-for="lv in [1, 3, 6, 8]" :key="'gp' + lv" class="setting-line" style="align-items:center">
           <label style="min-width:96px">{{ {1:'简单(1)',3:'一般(3)',6:'困难(6)',8:'地狱(8)'}[lv] }}</label>
           <span style="font-size:12px;color:#8a9ab5">作弊</span>
-          <input type="number" min="0" max="100" step="0.1" style="width:74px"
+          <input type="number" :id="'st-gp-cheat-' + lv" min="0" max="100" step="0.1" style="width:74px"
             :value="aiCheat(lv)"
+            @input="setCheat(lv, $event.target.value)"
             @change="setCheat(lv, $event.target.value)">
           <span style="font-size:12px;color:#8a9ab5">欲望</span>
-          <input type="number" min="1" max="100" step="1" style="width:74px"
+          <input type="number" :id="'st-gp-aggr-' + lv" min="0" max="100" step="1" style="width:74px"
             :value="aiAggr(lv)"
+            @input="setAggr(lv, $event.target.value)"
             @change="setAggr(lv, $event.target.value)">
           <span style="font-size:11px;color:#5d687a">%</span>
           <span v-if="isModified(lv)" style="font-size:11px;color:#ffc233">已改</span>

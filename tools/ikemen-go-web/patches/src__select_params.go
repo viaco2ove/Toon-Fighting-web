@@ -522,16 +522,7 @@ func (p *GameParams) AppendParams(entries []string) {
 		case "ai":
 			p.AI = float32(Atof(val))
 		case "aiprofile":
-			// [overlay v3.7] settings「游戏玩法」→ 前端 argv → loadStart 参数
-			pf := strings.Split(val, "|")
-			if len(pf) == 2 {
-				cs := strings.Split(pf[0], ",")
-				ds := strings.Split(pf[1], ",")
-				for i := 0; i < 4 && i < len(cs) && i < len(ds); i++ {
-					sys.tfCheat[i] = float32(Atof(cs[i]))
-					sys.tfAggr[i] = float32(Atof(ds[i]))
-				}
-			}
+			tfApplyAiProfileStr(val)
 		case "time":
 			p.Time = Atoi(val)
 		case "vsscreen":

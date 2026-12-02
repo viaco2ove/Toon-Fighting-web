@@ -77,9 +77,13 @@ type SystemStateVars struct {
 	curPlayTime       int32
 
 	aiInput    [MaxPlayerNo]AiInput
-	// [overlay v3.7] 可配置 AI 参数（settings「游戏玩法」→ loadStart aiprofile=）：
-	tfCheat [4]float32 // 各档作弊率 0..1（1/3/6/8 档 → 下标 0..3；0=未配置用内置曲线）
-	tfAggr  [4]float32 // 各档攻击欲望 0..1（缩放 attackChance/aggression/comboLen）
+	// [overlay v3.9.1] 可配置 AI 参数（直接读 sys.cmdFlags["-aiprofile"]，兼容 loadStart）：
+	tfCfgParsed      bool               // 是否已完成一次 cmdFlags 懒加载
+	tfCfgSet         bool               // 是否由前端传入配置（区分「用户设 0」与「未配置」）
+	tfProWildAI      bool               // 职业级野 AI 开关（默认 false：关 Ailevel 且作弊屏蔽 AI_*/CPU* 假指令）
+	tfCheat          [4]float32         // 各档作弊率 0..1（1/3/6/8 档 → 下标 0..3；允许 0）
+	tfAggr           [4]float32         // 各档攻击欲望 0..1 绝对值（允许 0）
+	tfWildBlockUntil [MaxPlayerNo]int32 // 职业级野 AI 出招被欲望拦截后的短静默截止帧
 	ffbparams  [MaxPlayerNo]ForceFeedbackParams
 	inputRemap [MaxPlayerNo]int
 	aiLevel    [MaxPlayerNo]float32

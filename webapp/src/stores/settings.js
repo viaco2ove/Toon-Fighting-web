@@ -80,13 +80,18 @@ function normalizeSettings(s) {
         level: [1, 3, 6, 8].includes(Number(v.level)) ? Number(v.level) : 6,
       };
     })(),
+    /** ★ v3.9 职业级野 AI 开关（系统设置「游戏玩法」，默认不勾选）：
+     *  false（默认）= 关闭角色包自带 MUGEN 隐藏 AI（Ailevel 钳 0 + 作弊屏蔽 AI_1/CPU 假指令），
+     *                难度行为 100% 由上方曲线与参数控制；
+     *  true         = 允许角色包启用自带职业级 AI（MrBig/Hinako/Krauser 等原版 AI）。 */
+    proWildAI: s.proWildAI === true,
     aiProfile: (function () {
       const d = { 1: null, 3: null, 6: null, 8: null };
       const src = s.aiProfile || {};
       for (const k of [1, 3, 6, 8]) {
         const v = src[k];
         if (v && Number.isFinite(Number(v.cheat)) && Number.isFinite(Number(v.aggr))) {
-          d[k] = { cheat: Math.max(0, Math.min(100, Number(v.cheat))), aggr: Math.max(1, Math.min(100, Number(v.aggr))) };
+          d[k] = { cheat: Math.max(0, Math.min(100, Number(v.cheat))), aggr: Math.max(0, Math.min(100, Number(v.aggr))) };
         }
       }
       return d;
@@ -130,11 +135,12 @@ export const useSettingsStore = defineStore('settings', {
       const parts = [], aggrs = [];
       for (const k of [1, 3, 6, 8]) {
         const v = this.aiProfile[k];
-        if (v) { parts.push((v.cheat / 100).toFixed(3)); aggrs.push((v.aggr / 100).toFixed(3)); }
-        else { parts.push(String(this.AI_CHEAT_DEFAULTS[k] / 100)); aggrs.push(String(this.AI_AGGR_DEFAULTS[k] / 100)); }
+        if (v) { parts.push((v.cheat / 100).toFixed(4)); aggrs.push((v.aggr / 100).toFixed(4)); }
+        else { parts.push((this.AI_CHEAT_DEFAULTS[k] / 100).toFixed(4)); aggrs.push((this.AI_AGGR_DEFAULTS[k] / 100).toFixed(4)); }
       }
-      // 未配置档送内置默认绝对值（与引擎回落曲线一致）
-      return parts.join(',') + '|' + aggrs.join(',');
+      // 未配置档送内置默认绝对值（与引擎回落曲线一致）；档内用 : 分隔（loadStart 用 , 拆参数，严禁含逗号）
+      // 第 3 段为职业级野 AI 开关（0=关 1=开）
+      return parts.join(':') + '|' + aggrs.join(':') + '|' + (this.proWildAI ? '1' : '0');
     },
     /** v3.7：恢复四档默认（= 未配置，引擎内置 v3.6 曲线） */
     resetAiProfile() {

@@ -1942,55 +1942,104 @@ type tfAIProfile struct {
 	idleJitter     float32 // 待机时随机微晃的概率
 }
 
-// 难度 → 决策参数。
-// v3.7 可配置化：sys.tfCfg 由 loadStart 的 aiprofile= 参数填充（settings UI 驱动），
-//   c[4]=各档作弊率(0..1) d[4]=各档攻击欲望(0..1)（档位 1/3/6/8 → 下标 0..3）。
-// 未配置（全 0）时回落内置 v3.6 默认曲线。
-func tfProfile(level float32) tfAIProfile {
-	t := (level - 1) / 7.0
-	if t < 0 {
-		t = 0
-	} else if t > 1 {
-		t = 1
+// [v3.9] 精确 [0, 1] 均匀随机数（绕开引擎 RandF32(0, m) 上界为 m+1 导致的概率翻倍/虚高坑）
+func tfRand01() float32 {
+	return float32(Random()) / float32(IMax)
+}
+
+// [v3.9] 识别 WinMUGEN 假 AI 激活指令（AI_1..AI_51 / CPU1..CPU35 / time<=1 多步序列）
+// 30+ 角色包在 .cmd 中放了这类假指令，一旦被引擎作弊随机抽中就会 VarSet 开启角色自带职业级野 AI
+func tfIsFakeAICmdGroup(group []Command) bool {
+	if len(group) == 0 {
+		return true
 	}
-	p := tfAIProfile{
-		attackCooldown: int32(420 - 404*t),
-		attackChance:   0.135 + 0.729*t,
-		aggression:     0.18 + 0.72*t,
-		blockChance:    0.6 * t,
-		comboLen:       1 + int32(6*t+0.5),
-		idleJitter:     0.05 + 0.45*t,
-	}
-	// [v3.7] 用户配置覆盖（作弊率直接改 attackChance 同源的掷骰上限；
-	//        攻击欲望线性缩放 chance/aggression/comboLen 的合成速率）
-	idx := -1
-	switch int(level + 0.5) {
-	case 1:
-		idx = 0
-	case 3:
-		idx = 1
-	case 6:
-		idx = 2
-	case 8:
-		idx = 3
-	}
-	if idx >= 0 && (sys.tfCheat[idx] > 0 || sys.tfAggr[idx] > 0) {
-		// 作弊率：原版公式 m=32/(1-P)（P=作弊概率），tfCheat 直接给 P
-		// 由 char.go 的作弊掷骰读取（这里存 sys，char.go 同补丁读取）
-		// 决策层：攻击欲望缩放
-		if sys.tfAggr[idx] > 0 {
-			p.attackChance *= sys.tfAggr[idx]
-			p.aggression *= sys.tfAggr[idx]
-			if p.comboLen > 1 {
-				p.comboLen = 1 + int32(float32(p.comboLen-1)*sys.tfAggr[idx]+0.5)
+	for k := range group {
+		c := &group[k]
+		if c.maxtime <= 1 && len(c.steps) >= 2 {
+			return true
+		}
+		nm := strings.ToLower(strings.TrimSpace(c.name))
+		if strings.HasPrefix(nm, "cpu") {
+			return true
+		}
+		if strings.HasPrefix(nm, "ai") {
+			if len(nm) == 2 {
+				return true
+			}
+			ch := nm[2]
+			if (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == ' ' {
+				return true
+			}
+			if strings.HasPrefix(nm, "aiact") || strings.HasPrefix(nm, "ai_act") {
+				return true
 			}
 		}
 	}
-	return p
+	return false
 }
 
-// [v3.7] 各档作弊率（0..1，P 直接值）—— char.go 作弊掷骰读这里
-func tfCheatProb(level float32) float32 {
+// [v3.9] 从合法招式里随机挑一条作弊指令（屏蔽所有假 AI 激活指令）
+func tfPickCheatCmd(cmds [][]Command) int32 {
+	n := int32(len(cmds))
+	if n <= 0 {
+		return -1
+	}
+	for tries := 0; tries < 12; tries++ {
+		idx := Rand(0, n-1)
+		if !tfIsFakeAICmdGroup(cmds[idx]) {
+			return idx
+		}
+	}
+	return -1
+}
+
+// [v3.9] 解析 aiprofile 参数串并写入 sys（格式 c1:c3:c6:c8|d1:d3:d6:d8[|0|1]，兼兼容旧逗号格式）
+func tfApplyAiProfileStr(val string) {
+	pf := strings.Split(val, "|")
+	if len(pf) >= 2 {
+		cs := strings.Split(pf[0], ":")
+		if len(cs) < 2 {
+			cs = strings.Split(pf[0], ",")
+		}
+		ds := strings.Split(pf[1], ":")
+		if len(ds) < 2 {
+			ds = strings.Split(pf[1], ",")
+		}
+		for i := 0; i < 4 && i < len(cs) && i < len(ds); i++ {
+			sys.tfCheat[i] = float32(Atof(cs[i]))
+			sys.tfAggr[i] = float32(Atof(ds[i]))
+		}
+		sys.tfCfgSet = true
+	}
+	if len(pf) >= 3 {
+		sys.tfProWildAI = strings.TrimSpace(pf[2]) == "1"
+	}
+	fmt.Printf("TF_AIPROFILE:set=%v,wild=%v,c=%v,d=%v\n", sys.tfCfgSet, sys.tfProWildAI, sys.tfCheat, sys.tfAggr)
+}
+
+// [v3.9] 直接从 sys.cmdFlags["-aiprofile"] 懒加载配置（彻底不依赖资产集覆盖的旧 main.lua）
+func tfEnsureProfile() {
+	if sys.tfCfgParsed {
+		return
+	}
+	sys.tfCfgParsed = true
+	if sys.cmdFlags != nil {
+		if val, ok := sys.cmdFlags["-aiprofile"]; ok && val != "" {
+			tfApplyAiProfileStr(val)
+		}
+	}
+}
+
+// [v3.9.1] 当前档位攻击欲望（0..1 绝对值，允许 0）—— tfProfile 与职业级野 AI 闸门共用
+func tfAggrVal(level float32) float32 {
+	tfEnsureProfile()
+	t := (level - 1) / 7.0
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	aggr := float32(0.14 + 0.72*t) // 默认绝对值：lv1=14% lv3=34.6% lv6=65.4% lv8=86%
 	idx := -1
 	switch int(level + 0.5) {
 	case 1:
@@ -2002,18 +2051,115 @@ func tfCheatProb(level float32) float32 {
 	case 8:
 		idx = 3
 	}
-	if idx >= 0 && sys.tfCheat[idx] > 0 {
-		return sys.tfCheat[idx]
+	if sys.tfCfgSet && idx >= 0 {
+		aggr = sys.tfAggr[idx]
+		if aggr < 0 {
+			aggr = 0
+		} else if aggr > 1 {
+			aggr = 1
+		}
 	}
-	// 内置默认（v3.6 曲线）
+	return aggr
+}
+
+// [v3.9.1] 职业级野 AI 攻击欲望闸门（仅在勾选「职业级野 AI」时介入）：
+//   在 [Statedef -1/-2/-3] (c.minus < 0) 准备切入攻击状态 (MT_A) 时，按当前档位攻击欲望 aggr 掷骰：
+//   - aggr >= 1.0 (100%)：全放行（纯血原版职业级野 AI）
+//   - aggr <= 0.0 (0%)  ：全拦截（不出手）
+//   - 0 < aggr < 1      ：aggr 概率放行、(1-aggr) 概率拦截（如 99% 即 1% 不触发），
+//                         被拦截时挂短静默窗 8+92*(1-aggr) 帧防同帧/次帧重试稀释概率；
+//   防御/移动/跳跃/受击/招式内部衔接 (c.minus == 0 或非 MT_A) 一律放行，绝不卡动作。
+func tfWildAllowAttack(c *Char, no int32, pn int) bool {
+	tfEnsureProfile()
+	if !sys.tfProWildAI {
+		return true
+	}
+	if c == nil || c.helperIndex != 0 || c.controller >= 0 || c.minus >= 0 || sys.roundState() != 2 {
+		return true
+	}
+	if pn < 0 || pn >= len(sys.cgi) || c.playerNo < 0 || c.playerNo >= MaxPlayerNo {
+		return true
+	}
+	sb, ok := sys.cgi[pn].states[no]
+	if !ok || sb.moveType != MT_A {
+		return true
+	}
+	aggr := tfAggrVal(sys.aiLevel[c.playerNo])
+	if aggr >= 1.0 {
+		return true
+	}
+	if aggr <= 0.0 {
+		return false
+	}
+	now := sys.gameTime()
+	if now < sys.tfWildBlockUntil[c.playerNo] {
+		return false
+	}
+	if tfRand01() < aggr {
+		return true
+	}
+	cd := int32(8 + 92*(1.0-aggr))
+	sys.tfWildBlockUntil[c.playerNo] = now + cd
+	return false
+}
+
+// 难度 → 决策参数。
+// v3.9 绝对值口径对齐：sys.tfCfgSet 为真时，sys.tfAggr[idx]（0..1 绝对值，允许 0）直接驱动
+// attackChance / aggression / attackCooldown / comboLen；与前端 UI 14/34/66/86% 完全一致。
+func tfProfile(level float32) tfAIProfile {
+	aggr := tfAggrVal(level)
+	if aggr <= 0 {
+		return tfAIProfile{
+			attackCooldown: 600,
+			attackChance:   0,
+			aggression:     0,
+			blockChance:    0,
+			comboLen:       0,
+			idleJitter:     0.05,
+		}
+	}
+	return tfAIProfile{
+		attackCooldown: int32(420 - 404*aggr),
+		attackChance:   aggr,
+		aggression:     aggr,
+		blockChance:    0.6 * aggr,
+		comboLen:       1 + int32(6*aggr+0.5),
+		idleJitter:     0.05 + 0.45*aggr,
+	}
+}
+
+// [v3.9] 各档作弊率（0..1，精确概率直值，允许 0）—— char.go 作弊掷骰读这里
+func tfCheatProb(level float32) float32 {
+	tfEnsureProfile()
+	idx := -1
+	switch int(level + 0.5) {
+	case 1:
+		idx = 0
+	case 3:
+		idx = 1
+	case 6:
+		idx = 2
+	case 8:
+		idx = 3
+	}
+	if sys.tfCfgSet && idx >= 0 {
+		c := sys.tfCheat[idx]
+		if c < 0 {
+			return 0
+		}
+		if c > 1 {
+			return 1
+		}
+		return c
+	}
+	// 内置默认（精确概率曲线）：lv1=0.3% / lv3=0.98% / lv6=5.05% / lv8=10.7%
 	t := (level - 1) / 7.0
 	if t < 0 {
 		t = 0
 	} else if t > 1 {
 		t = 1
 	}
-	m := 31.10 + 2.51*t*t + 1.22*t*t*t*t
-	return float32((m + 1 - 32) / (m + 1))
+	return 0.003 + 0.082*t*t + 0.022*t*t*t*t
 }
 
 // 最近的、活着的对方根角色（跨 turns/simul 通用）
@@ -2078,7 +2224,7 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 	opp := tfOpponent(ch)
 	if opp == nil {
 		// 没有活着的对手：待机微晃
-		if RandF32(0, 1) < p.idleJitter {
+		if tfRand01() < p.idleJitter {
 			ai.tfMoveToward(Rand(0, 7))
 		} else {
 			ai.tfStopMove()
@@ -2095,20 +2241,24 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 		toward, away = away, toward
 	}
 	// ① 防御：对手正在攻击且在威胁距离 → 按住后方向（MUGEN 后防机制）
-	if opp.ss.moveType == MT_A && adx < 160 && RandF32(0, 1) < p.blockChance {
+	if opp.ss.moveType == MT_A && adx < 160 && tfRand01() < p.blockChance {
 		ai.tfMoveToward(away)
 		ai.dirt = 10
 		return true
 	}
-	// ② 进攻（v3.5）：冷却到了就打——掷骰只决定「是否再等一轮」。
-	//    v3.4 授权制在 lv3 出现「贴脸 378s 只打 2 次」：掷骰不中就一直干站着。
-	if now >= ai.tfCd {
-		ai.tfCd = now + p.attackCooldown
-		if RandF32(0, 1) >= p.attackChance {
-			ai.tfCd = now + p.attackCooldown/2 // 未掷中：缩短一半冷却再试（贴身别干站）
+	// ② 进攻（v3.9）：欲望=0 永不发起进攻；否则冷却到后按 attackChance 掷骰决定是否发起连击
+	if p.attackChance > 0 && p.comboLen > 0 {
+		if now >= ai.tfCd {
+			if tfRand01() < p.attackChance {
+				ai.tfCd = now + p.attackCooldown
+				ai.tfCombo = p.comboLen
+				ai.tfComboAt = now
+			} else {
+				ai.tfCd = now + p.attackCooldown/2
+			}
 		}
-		ai.tfCombo = p.comboLen
-		ai.tfComboAt = now
+	} else {
+		ai.tfCombo = 0
 	}
 	if ai.tfCombo > 0 {
 		if now > ai.tfComboAt+90 { // 迟到的连击作废（例如一直够不着）
@@ -2120,11 +2270,11 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 			return true
 		}
 	}
-	// ③ 移动：aggression 高 → 压上；低 → 原地待机（简单档「打不到」的关键）
+	// ③ 移动：aggression 高 → 压上；低/0 → 原地待机（简单档与 0 欲望「不主动压近」的关键）
 	if adx > tfClosePx {
-		if RandF32(0, 1) < p.aggression {
+		if p.aggression > 0 && tfRand01() < p.aggression {
 			ai.tfMoveToward(toward)
-		} else if RandF32(0, 1) < p.idleJitter {
+		} else if tfRand01() < p.idleJitter {
 			// [v3.1] 低难度晃动绝不朝向对手（实测：8 方向随机游走会漂移凑近后蹭死人）
 			dir := away
 			switch Rand(0, 3) {
@@ -2145,7 +2295,7 @@ func (ai *AiInput) tfDecide(level float32, ch *Char) bool {
 		} else {
 			ai.tfStopMove()
 		}
-	} else if RandF32(0, 1) < p.idleJitter {
+	} else if tfRand01() < p.idleJitter {
 		ai.tfMoveToward(Rand(0, 7))
 	} else {
 		ai.tfStopMove()

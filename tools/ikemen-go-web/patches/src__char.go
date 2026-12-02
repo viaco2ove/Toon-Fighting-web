@@ -5208,9 +5208,11 @@ func (c *Char) isEnemyOf(e *Char) bool {
 
 // Returns AI level as a float. Is truncated for AIlevel trigger, or not for AIlevelF
 func (c *Char) getAILevel() float32 {
-	// [overlay v3] Ailevel trigger 恒 0 —— 关闭所有 char 包内置 AI
-	// （Hinako-AI.st 等的 var(59) 门）。难度行为由 input.go 的 tfDecide 决策层独家承担。
-	if true {
+	// [overlay v3.9] 职业级野 AI 开关（settings「游戏玩法」，默认 false）：
+	// 未勾选时 Ailevel trigger 恒 0（关闭 Hinako-AI.st 等 char 包内置 AI）；
+	// 勾选后放开原生 Ailevel，允许角色自带职业级 AI 运行。
+	tfEnsureProfile()
+	if !sys.tfProWildAI {
 		return 0
 	}
 	if c.helperIndex != 0 && c.gi().mugenver[0] == 1 {
@@ -6758,6 +6760,10 @@ func (c *Char) stateChange2() bool {
 }
 
 func (c *Char) changeStateEx(no int32, pn int, anim, ctrl int32, ffx string) {
+	// [overlay v3.9.1] 勾选「职业级野 AI」时，野 AI 发起攻击招式 (MT_A) 按当前档位攻击欲望概率放行
+	if !tfWildAllowAttack(c, no, pn) {
+		return
+	}
 	// This is a very specific and undocumented Mugen behavior that was probably superseded by "facep2"
 	// It serves very little purpose while negatively affecting some new Ikemen features like NoTurnTarget
 	// https://github.com/ikemen-engine/Ikemen-GO/issues/1755
@@ -13393,12 +13399,21 @@ func (cl *CharList) commandUpdate() {
 			// The way this only allows one command to be cheated at a time may be the cause of issue #2022
 			cheat := int32(-1)
 			if root.controller < 0 {
-								// v3.6 终版（用户定）：m = 31.10 + 2.51t² + 1.22t⁴ → lv1 0.3% / lv3 1% / lv6 5% / lv8 10.7%
-				// （lv1 0.3% 用户定；lv3 1% 用户定；攻击欲望各档另降 10%：chance 0.135+0.729t / aggr 0.18+0.72t）
-				// v3.7 作弊率可配置：tfCheatProb 优先读 sys.tfCheat（settings「游戏玩法」），
-				// 未配置回落内置 v3.6 曲线。P 直值 → m = 32/(1-P) 反解回 RandF32 语义
-				if sys.roundState() == 2 && RandF32(0, float32(32.0/(1.0-tfCheatProb(sys.aiLevel[i])))) > 32 { // TODO: Balance AI scaling
-					cheat = Rand(0, int32(len(root.cmd[root.ss.sb.playerNo].Commands))-1)
+				// [overlay v3.9] 精确概率 tfRand01() < tfCheatProb（彻底修掉 RandF32 上界 +1 带来的 3% 虚高作弊）
+				// 默认（!sys.tfProWildAI）：屏蔽 AI_1..AI_51 / CPU* / time<=1 多步假指令，防止偷偷激活角色包职业级野 AI；
+				// 勾选「职业级野 AI」：允许触发假指令，并保证至少 2%/帧 激活率以体验原版野 AI（实际出招由 tfWildAllowAttack 按欲望调控）。
+				tfEnsureProfile()
+				tfCp := tfCheatProb(sys.aiLevel[i])
+				if sys.tfProWildAI && tfCp < 0.02 {
+					tfCp = 0.02
+				}
+				if sys.roundState() == 2 && tfCp > 0 && tfRand01() < tfCp { // TODO: Balance AI scaling
+					cmds := root.cmd[root.ss.sb.playerNo].Commands
+					if sys.tfProWildAI {
+						cheat = Rand(0, int32(len(cmds))-1)
+					} else {
+						cheat = tfPickCheatCmd(cmds)
+					}
 				}
 			}
 			// Iterate root and helpers
