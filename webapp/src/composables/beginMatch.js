@@ -57,7 +57,7 @@ export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
   //   loadStart 参数 aiprofile=<c1>.<c3>.<c6>.<c8>/<d1>.<d3>.<d6>.<d8>
   //   main.lua f_commandLine 补进 loadStart → select_params 解析 → sys.tfCheat/tfAggr
   try {
-    const ap = useSettingsStore().aiProfileArgv();
+    const ap = useSettingsStore().aiProfileArgv();  // v3.8.1 总是返回全档绝对值
     if (ap) argv.push('-aiprofile', ap);
   } catch { /* 设置不可用不影响开打 */ }
   argv.push('-s', 'stages/kfm.def', '-loadmotif');

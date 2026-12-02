@@ -132,7 +132,13 @@ async function autoStart(q) {
     // 继续挑战本关会带 p2（保持原对手不重抽）；下一关续关不带 p2（按新关卡抽对手）
     const p2 = team2.length ? team2 : survEnemies(p1).map((e) => e.id);
     const ai = a === null ? survAiNow() : Number(a);
-    await beginMatch(p1, p2, ai);
+    // [v3.8] 生存 AI 闯关：勾选时 P1 也交给 AI（难度=settings.aiSurvival.level）
+    let p1Ai = 0;
+    try {
+      const { useSettingsStore } = await import('../stores/settings.js');
+      if (useSettingsStore().aiSurvival.on) p1Ai = useSettingsStore().aiSurvival.level;
+    } catch { /* 设置不可用=人控 */ }
+    await beginMatch(p1, p2, ai, p1Ai);
     return;
   }
   // 对战/练习：编队可能 1~3 人（p1/p1a/p1b + p2/p2a/p2b）

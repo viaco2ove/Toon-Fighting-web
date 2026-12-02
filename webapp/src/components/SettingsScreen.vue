@@ -28,9 +28,34 @@ const tabs = [
   ['battle', '战斗开场'], ['gameplay', '游戏玩法'], ['account', '账号与服务器'], ['mcp', 'MCP 服务'],
 ];
 
-/** v3.7：把某档从「内置默认」切成可编辑（默认值=作弊 5%/欲望 100 起步，用户自己调） */
-function customizeLv(lv) {
-  st.aiProfile[lv] = { cheat: 5, aggr: 100 };
+// ---- v3.8.1 AI 参数：绝对值语义（各档欲望默认本就不同：14/34/66/86） ----
+const AI_AGGR_D = st.AI_AGGR_DEFAULTS;   // {1:14, 3:34, 6:66, 8:86}
+const AI_CHEAT_D = st.AI_CHEAT_DEFAULTS; // {1:0.3, 3:1, 6:5, 8:10.7}
+
+function aiCheat(lv) {
+  return st.aiProfile[lv] ? st.aiProfile[lv].cheat : AI_CHEAT_D[lv];
+}
+function aiAggr(lv) {
+  return st.aiProfile[lv] ? st.aiProfile[lv].aggr : AI_AGGR_D[lv];
+}
+function isModified(lv) {
+  return !!st.aiProfile[lv];
+}
+function setCheat(lv, v) {
+  const n = Math.max(0, Math.min(100, Number(v) || 0));
+  const was = st.aiProfile[lv];
+  const def = { cheat: AI_CHEAT_D[lv], aggr: AI_AGGR_D[lv] };
+  const next = Object.assign({}, was || def, { cheat: n });
+  // 与内置完全一致 → 视作未配置（引擎回落内置曲线）
+  st.aiProfile[lv] = (next.cheat === AI_CHEAT_D[lv] && next.aggr === AI_AGGR_D[lv]) ? null : next;
+  st.save();
+}
+function setAggr(lv, v) {
+  const n = Math.max(1, Math.min(100, Number(v) || AI_AGGR_D[lv]));
+  const was = st.aiProfile[lv];
+  const def = { cheat: AI_CHEAT_D[lv], aggr: AI_AGGR_D[lv] };
+  const next = Object.assign({}, was || def, { aggr: n });
+  st.aiProfile[lv] = (next.cheat === AI_CHEAT_D[lv] && next.aggr === AI_AGGR_D[lv]) ? null : next;
   st.save();
 }
 
@@ -257,34 +282,50 @@ function logoutHint() {
       </div>
 
       <div class="stpane" :class="{ on: tab === 'gameplay' }" id="pane-gameplay">
-        <div class="pane-title">AI 难度参数（高级）</div>
+        <div class="pane-title">生存 AI 闯关</div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">P1 自动闯关</label>
+          <input type="checkbox" id="st-aisurv" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.aiSurvival.on"
+            @change="st.aiSurvival.on = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">打勾后进入生存模式，P1 由 AI 接管自动闯关：赢一局后倒数 5 秒无操作自动继续，直到输了或通关</span>
+        </div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">闯关智能</label>
+          <select id="st-aisurv-level" :value="String(st.aiSurvival.level)"
+            @change="st.aiSurvival.level = Number($event.target.value); st.save()">
+            <option value="1">简单(1)</option>
+            <option value="3">一般(3)</option>
+            <option value="6">困难(6)</option>
+            <option value="8">地狱(8)</option>
+          </select>
+          <span class="hint" style="flex:1">闯关方 P1 的 AI 难度（对手难度仍按「生存难度=关卡×困难系数」计算）</span>
+        </div>
+        <div class="hint" style="font-size:11.5px;color:#5d687a;line-height:1.7;margin:10px 0 16px">
+          入口照旧：主界面「生存」→选人（P1 选人后不用管，AI 自己打）→开始。闯关进度照常存档。</div>
+        <div class="pane-title" style="margin-top:8px">AI 难度参数（高级）</div>
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.7;margin:6px 0 14px">
           每档可单独配置 <b>作弊率</b>（AI 直接执行招式指令的概率，%每帧）与
           <b>攻击欲望</b>（出招频率/接近意愿的缩放，100%=内置默认）。改完<b>下一局生效</b>。</div>
         <div v-for="lv in [1, 3, 6, 8]" :key="'gp' + lv" class="setting-line" style="align-items:center">
           <label style="min-width:96px">{{ {1:'简单(1)',3:'一般(3)',6:'困难(6)',8:'地狱(8)'}[lv] }}</label>
-          <template v-if="st.aiProfile[lv]">
-            <span style="font-size:12px;color:#8a9ab5">作弊</span>
-            <input type="number" min="0" max="100" step="0.1" style="width:74px"
-              :value="st.aiProfile[lv].cheat"
-              @change="st.aiProfile[lv].cheat = Math.max(0, Math.min(100, Number($event.target.value) || 0)); st.save()">
-            <span style="font-size:12px;color:#8a9ab5">欲望</span>
-            <input type="number" min="1" max="100" step="1" style="width:74px"
-              :value="st.aiProfile[lv].aggr"
-              @change="st.aiProfile[lv].aggr = Math.max(1, Math.min(100, Number($event.target.value) || 100)); st.save()">
-            <span style="font-size:11px;color:#5d687a">%</span>
-          </template>
-          <template v-else>
-            <span style="font-size:12px;color:#5d687a;flex:1">内置默认曲线（未自定义）</span>
-            <button style="font-size:11px;padding:3px 10px" @click="customizeLv(lv)">自定义</button>
-          </template>
+          <span style="font-size:12px;color:#8a9ab5">作弊</span>
+          <input type="number" min="0" max="100" step="0.1" style="width:74px"
+            :value="aiCheat(lv)"
+            @change="setCheat(lv, $event.target.value)">
+          <span style="font-size:12px;color:#8a9ab5">欲望</span>
+          <input type="number" min="1" max="100" step="1" style="width:74px"
+            :value="aiAggr(lv)"
+            @change="setAggr(lv, $event.target.value)">
+          <span style="font-size:11px;color:#5d687a">%</span>
+          <span v-if="isModified(lv)" style="font-size:11px;color:#ffc233">已改</span>
         </div>
         <div class="btns" style="display:flex;gap:10px;margin-top:16px">
           <button id="st-gp-reset" class="primary" style="flex:1;padding:10px 0;font-weight:900;letter-spacing:.14em"
             @click="st.resetAiProfile()">恢复全部默认</button>
         </div>
         <div class="hint" style="font-size:11.5px;color:#5d687a;margin-top:12px">
-          「恢复全部默认」= 清空自定义，引擎回到内置 v3.6 曲线（简单 0.3%/一般 1%/困难 5%/地狱 10.7%，攻击欲望 100%）。</div>
+          「恢复全部默认」= 四档填回内置值（作弊 0.3%/1%/5%/10.7%，欲望 14/34/66/86 —— 各档本就不同）。</div>
       </div>
 
       <div class="stpane" :class="{ on: tab === 'account' }" id="pane-account">

@@ -48,10 +48,10 @@ const engErr = useEngErrStore();
           <button id="survend-quit" @click="survEnd.giveUp()">放 弃</button>
         </div>
         <div v-else class="btns">
-          <button class="primary" id="survend-next" @click="survEnd.nextStage()">下一局</button>
+          <button class="primary" id="survend-next" @click="survEnd.nextStage()">下一局{{ survEnd.autoIn > 0 ? '（' + survEnd.autoIn + '秒后自动）' : '' }}</button>
           <button id="survend-reshuffle" @click="survEnd.reshuffle()">选 人</button>
         </div>
-        <div class="hint">「{{ survEnd.kind === 'win' ? '下一局' : '继续挑战' }}」用原编队重打 · 进度已保留</div>
+        <div class="hint">「{{ survEnd.kind === 'win' ? '下一局' : '继续挑战' }}」用原编队重打 · 进度已保留{{ survEnd.autoIn > 0 ? ' · 倒数中，点击任意按钮取消自动' : '' }}</div>
       </div>
     </div>
     <!-- 引擎异常面板（用户设计 2026-12-02）：恢复战斗/重新选人/回主界面 -->

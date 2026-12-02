@@ -11,6 +11,7 @@
 //   编队以 battle.roster 快照为准（beginMatch 落盘），URL 只作为兜底。
 import { defineStore } from 'pinia';
 import { useBattleStore } from './battle.js';
+import { useSettingsStore } from './settings.js';
 import { shared } from '../state/shared.js';
 
 /** 跳转出口（可被探针替换以拦截 location.href 赋值） */
@@ -25,6 +26,8 @@ export const useSurvEndStore = defineStore('survEnd', {
   state: () => ({
     /** 面板是否显示 */
     on: false,
+    /** [v3.8] 生存 AI 闯关：自动继续倒数（0=关闭；>0=剩余秒数，UI 显示并倒数） */
+    autoIn: 0,
     /** 形态：'lose' 三选项 | 'win' 两选项 */
     kind: 'lose',
     /** 标题（生存挑战失败/对战失利/练习结束…） */
@@ -42,8 +45,29 @@ export const useSurvEndStore = defineStore('survEnd', {
       this.retry = retry || null;
       this.on = true;
       window.__tfSurvendKind = this.kind; // 探针观测点
+      this._maybeAutoNext(kind);
     },
-    close() { this.on = false; },
+    close() { this.on = false; this._stopAuto(); },
+
+    /** [v3.8] 生存 AI 闯关：胜利后 5 秒倒数自动「下一局」；
+     *  用户任何面板操作（close/nextStage/continueRetry…）都会 stop；输了不启动 */
+    _maybeAutoNext(kind) {
+      this._stopAuto();
+      if (kind !== 'win') return;
+      try {
+        if (!useSettingsStore().aiSurvival.on) return;
+      } catch { return; }
+      this.autoIn = 5;
+      this._autoT = setInterval(() => {
+        this.autoIn--;
+        if (this.autoIn <= 0) { this._stopAuto(); this.nextStage(); }
+      }, 1000);
+      window.__tfSurvAutoIn = Date.now(); // 探针观测点
+    },
+    _stopAuto() {
+      if (this._autoT) { clearInterval(this._autoT); this._autoT = null; }
+      this.autoIn = 0;
+    },
 
     /** 本局真实编队：优先 battle.roster 快照（选人屏开打时 URL 无参），
      *  其次 retry 里的，最后才退回 URL 反查 */

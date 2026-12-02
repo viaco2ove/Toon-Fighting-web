@@ -70,6 +70,16 @@ function normalizeSettings(s) {
      *  aiProfile[<难度>] = { cheat: 作弊率 0..100(%), aggr: 攻击欲望 0..100(%) }
      *  档位 1/3/6/8；null = 未配置（引擎回落内置 v3.6 曲线）。
      *  引擎侧：loadStart aiprofile= → sys.tfCheat/tfAggr → tfProfile/tfCheatProb 查表。 */
+    /** ★ v3.8 生存 AI 闯关（系统设置「游戏玩法」）：
+     *  on=true 打勾后进生存模式 P1 由 AI 接管自动闯关（赢→5s 倒数自动继续，输/通关即停）；
+     *  level = P1 AI 的难度档（默认 6 困难）。 */
+    aiSurvival: (function () {
+      const v = s.aiSurvival || {};
+      return {
+        on: v.on === true,
+        level: [1, 3, 6, 8].includes(Number(v.level)) ? Number(v.level) : 6,
+      };
+    })(),
     aiProfile: (function () {
       const d = { 1: null, 3: null, 6: null, 8: null };
       const src = s.aiProfile || {};
@@ -81,6 +91,11 @@ function normalizeSettings(s) {
       }
       return d;
     })(),
+    /** [v3.8.1] 各档「攻击欲望」内置默认（绝对值%）：= 引擎 v3.6 曲线 0.135+0.729t。
+     *  UI 显示/恢复默认都以此为准——「同一刻度上不同档不同值」，不再是骗人的相对 100%。 */
+    AI_AGGR_DEFAULTS: { 1: 14, 3: 34, 6: 66, 8: 86 },
+    /** 作弊率内置默认（绝对值%）：引擎 v3.6 曲线 */
+    AI_CHEAT_DEFAULTS: { 1: 0.3, 3: 1, 6: 5, 8: 10.7 },
     keys: {
       p1: Object.assign({}, d.p1, (s.keys && s.keys.p1) || {}),
       p2: Object.assign({}, d.p2, (s.keys && s.keys.p2) || {}),
@@ -113,13 +128,13 @@ export const useSettingsStore = defineStore('settings', {
      *  全部未配置 → 返回 null（argv 不加参数，引擎用内置曲线）。 */
     aiProfileArgv() {
       const parts = [], aggrs = [];
-      let any = false;
       for (const k of [1, 3, 6, 8]) {
         const v = this.aiProfile[k];
-        if (v) { any = true; parts.push((v.cheat / 100).toFixed(3)); aggrs.push((v.aggr / 100).toFixed(3)); }
-        else { parts.push('0'); aggrs.push('0'); }
+        if (v) { parts.push((v.cheat / 100).toFixed(3)); aggrs.push((v.aggr / 100).toFixed(3)); }
+        else { parts.push(String(this.AI_CHEAT_DEFAULTS[k] / 100)); aggrs.push(String(this.AI_AGGR_DEFAULTS[k] / 100)); }
       }
-      return any ? parts.join(',') + '|' + aggrs.join(',') : null;
+      // 未配置档送内置默认绝对值（与引擎回落曲线一致）
+      return parts.join(',') + '|' + aggrs.join(',');
     },
     /** v3.7：恢复四档默认（= 未配置，引擎内置 v3.6 曲线） */
     resetAiProfile() {

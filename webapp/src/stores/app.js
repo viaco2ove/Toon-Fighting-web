@@ -68,7 +68,15 @@ export const useAppStore = defineStore('app', {
           } catch { /* 走用户难度兜底 */ }
         }
         shared.survStage = 0; // 一次性通道，用完即清
-        beginMatch(rs.p1, rs.p2, ai);
+        // [v3.8] 生存 AI 闯关：P1 也交给引擎 AI（难度=settings.aiSurvival.level）
+        let p1Ai = 0;
+        if (shared.MODE === 'survival') {
+          try {
+            const { useSettingsStore } = await import('./settings.js');
+            if (useSettingsStore().aiSurvival.on) p1Ai = useSettingsStore().aiSurvival.level;
+          } catch { /* 设置不可用=人控 */ }
+        }
+        beginMatch(rs.p1, rs.p2, ai, p1Ai);
       });
     },
     /** 主界面模式按钮 / 顶栏页签 → 进选人屏（生存有进度先弹窗） */
