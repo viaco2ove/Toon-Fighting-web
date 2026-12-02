@@ -67,7 +67,10 @@ type tfAIProfile struct {
 	idleJitter     float32 // 待机时随机微晃的概率
 }
 
-// 难度 → 决策参数（线性插值 level 1..8 → t 0..1）
+// 难度 → 决策参数。
+// v3.7 可配置化：sys.tfCfg 由 loadStart 的 aiprofile= 参数填充（settings UI 驱动），
+//   c[4]=各档作弊率(0..1) d[4]=各档攻击欲望(0..1)（档位 1/3/6/8 → 下标 0..3）。
+// 未配置（全 0）时回落内置 v3.6 默认曲线。
 func tfProfile(level float32) tfAIProfile {
 	t := (level - 1) / 7.0
 	if t < 0 {
@@ -75,14 +78,67 @@ func tfProfile(level float32) tfAIProfile {
 	} else if t > 1 {
 		t = 1
 	}
-	return tfAIProfile{
-		attackCooldown: int32(420 - 404*t),   // 420帧(7s) → 16帧(0.27s)
-		attackChance:   0.15 + 0.81*t,        // 0.15 → 0.96（v3.5）
-		aggression:     0.20 + 0.80*t,        // 0.20 → 1（lv1 缓慢踱步 ~4s 走完 130px）
-		blockChance:    0.6 * t,              // 0 → 0.6
-		comboLen:       1 + int32(6*t+0.5),   // 1 → 7
+	p := tfAIProfile{
+		attackCooldown: int32(420 - 404*t),
+		attackChance:   0.135 + 0.729*t,
+		aggression:     0.18 + 0.72*t,
+		blockChance:    0.6 * t,
+		comboLen:       1 + int32(6*t+0.5),
 		idleJitter:     0.05 + 0.45*t,
 	}
+	// [v3.7] 用户配置覆盖（作弊率直接改 attackChance 同源的掷骰上限；
+	//        攻击欲望线性缩放 chance/aggression/comboLen 的合成速率）
+	idx := -1
+	switch int(level + 0.5) {
+	case 1:
+		idx = 0
+	case 3:
+		idx = 1
+	case 6:
+		idx = 2
+	case 8:
+		idx = 3
+	}
+	if idx >= 0 && (sys.tfCheat[idx] > 0 || sys.tfAggr[idx] > 0) {
+		// 作弊率：原版公式 m=32/(1-P)（P=作弊概率），tfCheat 直接给 P
+		// 由 char.go 的作弊掷骰读取（这里存 sys，char.go 同补丁读取）
+		// 决策层：攻击欲望缩放
+		if sys.tfAggr[idx] > 0 {
+			p.attackChance *= sys.tfAggr[idx]
+			p.aggression *= sys.tfAggr[idx]
+			if p.comboLen > 1 {
+				p.comboLen = 1 + int32(float32(p.comboLen-1)*sys.tfAggr[idx]+0.5)
+			}
+		}
+	}
+	return p
+}
+
+// [v3.7] 各档作弊率（0..1，P 直接值）—— char.go 作弊掷骰读这里
+func tfCheatProb(level float32) float32 {
+	idx := -1
+	switch int(level + 0.5) {
+	case 1:
+		idx = 0
+	case 3:
+		idx = 1
+	case 6:
+		idx = 2
+	case 8:
+		idx = 3
+	}
+	if idx >= 0 && sys.tfCheat[idx] > 0 {
+		return sys.tfCheat[idx]
+	}
+	// 内置默认（v3.6 曲线）
+	t := (level - 1) / 7.0
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	m := 31.10 + 2.51*t*t + 1.22*t*t*t*t
+	return float32((m + 1 - 32) / (m + 1))
 }
 
 // 最近的、活着的对方根角色（跨 turns/simul 通用）
@@ -287,11 +343,45 @@ patch('char.go', [
   ],
   [
     'if sys.roundState() == 2 && RandF32(0, sys.aiLevel[i]/2+32) > 32 { // TODO: Balance AI scaling',
-      '\t\t\t\t// v3.5 加性二次：m = 31.16 + 3.67t² → lv1 0.5% / lv3 1.4% / lv6 6% / lv8 ~10.7%（用户定 lv1=0.5%）\n' +
-      '\t\t\t\t// v3.3 线性 0.45t 太陡：lv3 就 12.5%（超原版 lv8 天花板）= 用户实测「一般档猛攻」的根源。\n' +
-      '\t\t\t\t// v3.4 乘法 t² 修 lv1=0% 但 lv1 改 0.5% 后重新定标：加性二次兼得两端\n' +
-      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(31.16+3.67*((sys.aiLevel[i]-1.0)/7.0)*((sys.aiLevel[i]-1.0)/7.0))) > 32 { // TODO: Balance AI scaling',
+      '\t\t\t\t// v3.6 终版（用户定）：m = 31.10 + 2.51t² + 1.22t⁴ → lv1 0.3% / lv3 1% / lv6 5% / lv8 10.7%\n' +
+      '\t\t\t\t// （lv1 0.3% 用户定；lv3 1% 用户定；攻击欲望各档另降 10%：chance 0.135+0.729t / aggr 0.18+0.72t）\n' +
+      '\t\t\t\t// v3.7 作弊率可配置：tfCheatProb 优先读 sys.tfCheat（settings「游戏玩法」），\n' +
+      '\t\t\t\t// 未配置回落内置 v3.6 曲线。P 直值 → m = 32/(1-P) 反解回 RandF32 语义\n' +
+      '\t\t\t\tif sys.roundState() == 2 && RandF32(0, float32(32.0/(1.0-tfCheatProb(sys.aiLevel[i])))) > 32 { // TODO: Balance AI scaling',
     'cheat-curve',
+  ],
+]);
+
+// ---- system.go：sys.tfCheat/tfAggr 数组（v3.7 可配置 AI 参数存储）----
+patch('system.go', [
+  [
+    '\taiInput    [MaxPlayerNo]AiInput',
+    '\taiInput    [MaxPlayerNo]AiInput\n' +
+      '\t// [overlay v3.7] 可配置 AI 参数（settings「游戏玩法」→ loadStart aiprofile=）：\n' +
+      '\ttfCheat [4]float32 // 各档作弊率 0..1（1/3/6/8 档 → 下标 0..3；0=未配置用内置曲线）\n' +
+      '\ttfAggr  [4]float32 // 各档攻击欲望 0..1（缩放 attackChance/aggression/comboLen）',
+    'sys-fields',
+  ],
+]);
+
+// ---- select_params.go：aiprofile= 参数解析 ----
+// 格式：aiprofile=<c1>,<c3>,<c6>,<c8>|<d1>,<d3>,<d6>,<d8>（| 段间 , 档内；点留给小数）
+patch('select_params.go', [
+  [
+    '\t\tcase "ai":\n\t\t\tp.AI = float32(Atof(val))',
+    '\t\tcase "ai":\n\t\t\tp.AI = float32(Atof(val))\n' +
+      '\t\tcase "aiprofile":\n' +
+      '\t\t\t// [overlay v3.7] settings「游戏玩法」→ 前端 argv → loadStart 参数\n' +
+      '\t\t\tpf := strings.Split(val, "|")\n' +
+      '\t\t\tif len(pf) == 2 {\n' +
+      '\t\t\t\tcs := strings.Split(pf[0], ",")\n' +
+      '\t\t\t\tds := strings.Split(pf[1], ",")\n' +
+      '\t\t\t\tfor i := 0; i < 4 && i < len(cs) && i < len(ds); i++ {\n' +
+      '\t\t\t\t\tsys.tfCheat[i] = float32(Atof(cs[i]))\n' +
+      '\t\t\t\t\tsys.tfAggr[i] = float32(Atof(ds[i]))\n' +
+      '\t\t\t\t}\n' +
+      '\t\t\t}',
+    'aiprofile-parse',
   ],
 ]);
 

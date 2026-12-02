@@ -25,8 +25,14 @@ const appVersion = computed(() => (conn.on && conn.backendVersion ? conn.backend
 
 const tabs = [
   ['keys', '键位配置'], ['perf', '性能配置'], ['personal', '个性化配置'],
-  ['battle', '战斗开场'], ['account', '账号与服务器'], ['mcp', 'MCP 服务'],
+  ['battle', '战斗开场'], ['gameplay', '游戏玩法'], ['account', '账号与服务器'], ['mcp', 'MCP 服务'],
 ];
+
+/** v3.7：把某档从「内置默认」切成可编辑（默认值=作弊 5%/欲望 100 起步，用户自己调） */
+function customizeLv(lv) {
+  st.aiProfile[lv] = { cheat: 5, aggr: 100 };
+  st.save();
+}
 
 // ---- 键位捕获（旧 l.3275-3305 原样：Escape 取消，重复键让位交换） ----
 function startKeyCapture(player, act) { capturing.value = { player, act }; }
@@ -248,6 +254,37 @@ function logoutHint() {
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           发言 agent 在本页内实现、调用后端大模型接口生成符合角色人设与故事世界观的台词；
           接口出错 / 超时会自动跳过，不影响战斗。发言按角色绑定与职业信息构造提示词。</div>
+      </div>
+
+      <div class="stpane" :class="{ on: tab === 'gameplay' }" id="pane-gameplay">
+        <div class="pane-title">AI 难度参数（高级）</div>
+        <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.7;margin:6px 0 14px">
+          每档可单独配置 <b>作弊率</b>（AI 直接执行招式指令的概率，%每帧）与
+          <b>攻击欲望</b>（出招频率/接近意愿的缩放，100%=内置默认）。改完<b>下一局生效</b>。</div>
+        <div v-for="lv in [1, 3, 6, 8]" :key="'gp' + lv" class="setting-line" style="align-items:center">
+          <label style="min-width:96px">{{ {1:'简单(1)',3:'一般(3)',6:'困难(6)',8:'地狱(8)'}[lv] }}</label>
+          <template v-if="st.aiProfile[lv]">
+            <span style="font-size:12px;color:#8a9ab5">作弊</span>
+            <input type="number" min="0" max="100" step="0.1" style="width:74px"
+              :value="st.aiProfile[lv].cheat"
+              @change="st.aiProfile[lv].cheat = Math.max(0, Math.min(100, Number($event.target.value) || 0)); st.save()">
+            <span style="font-size:12px;color:#8a9ab5">欲望</span>
+            <input type="number" min="1" max="100" step="1" style="width:74px"
+              :value="st.aiProfile[lv].aggr"
+              @change="st.aiProfile[lv].aggr = Math.max(1, Math.min(100, Number($event.target.value) || 100)); st.save()">
+            <span style="font-size:11px;color:#5d687a">%</span>
+          </template>
+          <template v-else>
+            <span style="font-size:12px;color:#5d687a;flex:1">内置默认曲线（未自定义）</span>
+            <button style="font-size:11px;padding:3px 10px" @click="customizeLv(lv)">自定义</button>
+          </template>
+        </div>
+        <div class="btns" style="display:flex;gap:10px;margin-top:16px">
+          <button id="st-gp-reset" class="primary" style="flex:1;padding:10px 0;font-weight:900;letter-spacing:.14em"
+            @click="st.resetAiProfile()">恢复全部默认</button>
+        </div>
+        <div class="hint" style="font-size:11.5px;color:#5d687a;margin-top:12px">
+          「恢复全部默认」= 清空自定义，引擎回到内置 v3.6 曲线（简单 0.3%/一般 1%/困难 5%/地狱 10.7%，攻击欲望 100%）。</div>
       </div>
 
       <div class="stpane" :class="{ on: tab === 'account' }" id="pane-account">

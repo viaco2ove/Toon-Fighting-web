@@ -4,6 +4,7 @@ import { shared } from '../state/shared.js';
 import { useEngine } from './useEngine.js';
 import { usePackStore } from '../stores/pack.js';
 import { useBattleStore } from '../stores/battle.js';
+import { useSettingsStore } from '../stores/settings.js';
 // 静态导入（动态 import 在这里会被 Vite 内联到主 chunk，导出被 tree-shake 掉，
 // 运行时拿到 undefined → 整个 beginMatch 的 await 链断在静默的 Promise rejection，
 // 2026-12-01 实锤：看门狗启动闸一直没置位）
@@ -52,6 +53,13 @@ export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
     if (P1.length > 1) argv.push('-tmode1', '1');
     if (P2.length > 1) argv.push('-tmode2', '1');
   }
+  // [v3.7] AI 参数透传（settings「游戏玩法」）：四档作弊率/攻击欲望
+  //   loadStart 参数 aiprofile=<c1>.<c3>.<c6>.<c8>/<d1>.<d3>.<d6>.<d8>
+  //   main.lua f_commandLine 补进 loadStart → select_params 解析 → sys.tfCheat/tfAggr
+  try {
+    const ap = useSettingsStore().aiProfileArgv();
+    if (ap) argv.push('-aiprofile', ap);
+  } catch { /* 设置不可用不影响开打 */ }
   argv.push('-s', 'stages/kfm.def', '-loadmotif');
   if (q.get('time')) argv.push('-time', q.get('time'));
   if (q.get('rounds')) argv.push('-rounds', q.get('rounds'));

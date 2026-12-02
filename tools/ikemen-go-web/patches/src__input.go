@@ -1942,7 +1942,10 @@ type tfAIProfile struct {
 	idleJitter     float32 // 待机时随机微晃的概率
 }
 
-// 难度 → 决策参数（线性插值 level 1..8 → t 0..1）
+// 难度 → 决策参数。
+// v3.7 可配置化：sys.tfCfg 由 loadStart 的 aiprofile= 参数填充（settings UI 驱动），
+//   c[4]=各档作弊率(0..1) d[4]=各档攻击欲望(0..1)（档位 1/3/6/8 → 下标 0..3）。
+// 未配置（全 0）时回落内置 v3.6 默认曲线。
 func tfProfile(level float32) tfAIProfile {
 	t := (level - 1) / 7.0
 	if t < 0 {
@@ -1950,14 +1953,67 @@ func tfProfile(level float32) tfAIProfile {
 	} else if t > 1 {
 		t = 1
 	}
-	return tfAIProfile{
-		attackCooldown: int32(420 - 404*t),   // 420帧(7s) → 16帧(0.27s)
-		attackChance:   0.15 + 0.81*t,        // 0.15 → 0.96（v3.5）
-		aggression:     0.20 + 0.80*t,        // 0.20 → 1（lv1 缓慢踱步 ~4s 走完 130px）
-		blockChance:    0.6 * t,              // 0 → 0.6
-		comboLen:       1 + int32(6*t+0.5),   // 1 → 7
+	p := tfAIProfile{
+		attackCooldown: int32(420 - 404*t),
+		attackChance:   0.135 + 0.729*t,
+		aggression:     0.18 + 0.72*t,
+		blockChance:    0.6 * t,
+		comboLen:       1 + int32(6*t+0.5),
 		idleJitter:     0.05 + 0.45*t,
 	}
+	// [v3.7] 用户配置覆盖（作弊率直接改 attackChance 同源的掷骰上限；
+	//        攻击欲望线性缩放 chance/aggression/comboLen 的合成速率）
+	idx := -1
+	switch int(level + 0.5) {
+	case 1:
+		idx = 0
+	case 3:
+		idx = 1
+	case 6:
+		idx = 2
+	case 8:
+		idx = 3
+	}
+	if idx >= 0 && (sys.tfCheat[idx] > 0 || sys.tfAggr[idx] > 0) {
+		// 作弊率：原版公式 m=32/(1-P)（P=作弊概率），tfCheat 直接给 P
+		// 由 char.go 的作弊掷骰读取（这里存 sys，char.go 同补丁读取）
+		// 决策层：攻击欲望缩放
+		if sys.tfAggr[idx] > 0 {
+			p.attackChance *= sys.tfAggr[idx]
+			p.aggression *= sys.tfAggr[idx]
+			if p.comboLen > 1 {
+				p.comboLen = 1 + int32(float32(p.comboLen-1)*sys.tfAggr[idx]+0.5)
+			}
+		}
+	}
+	return p
+}
+
+// [v3.7] 各档作弊率（0..1，P 直接值）—— char.go 作弊掷骰读这里
+func tfCheatProb(level float32) float32 {
+	idx := -1
+	switch int(level + 0.5) {
+	case 1:
+		idx = 0
+	case 3:
+		idx = 1
+	case 6:
+		idx = 2
+	case 8:
+		idx = 3
+	}
+	if idx >= 0 && sys.tfCheat[idx] > 0 {
+		return sys.tfCheat[idx]
+	}
+	// 内置默认（v3.6 曲线）
+	t := (level - 1) / 7.0
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	m := 31.10 + 2.51*t*t + 1.22*t*t*t*t
+	return float32((m + 1 - 32) / (m + 1))
 }
 
 // 最近的、活着的对方根角色（跨 turns/simul 通用）

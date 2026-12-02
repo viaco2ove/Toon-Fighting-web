@@ -66,6 +66,21 @@ function normalizeSettings(s) {
       padui: !(s.battle && s.battle.padui === false),
       difficulty: [1, 3, 6, 8].includes(s.battle && s.battle.difficulty) ? s.battle.difficulty : 3,
     },
+    /** ★ v3.7 可配置 AI 参数（系统设置「游戏玩法」）：
+     *  aiProfile[<难度>] = { cheat: 作弊率 0..100(%), aggr: 攻击欲望 0..100(%) }
+     *  档位 1/3/6/8；null = 未配置（引擎回落内置 v3.6 曲线）。
+     *  引擎侧：loadStart aiprofile= → sys.tfCheat/tfAggr → tfProfile/tfCheatProb 查表。 */
+    aiProfile: (function () {
+      const d = { 1: null, 3: null, 6: null, 8: null };
+      const src = s.aiProfile || {};
+      for (const k of [1, 3, 6, 8]) {
+        const v = src[k];
+        if (v && Number.isFinite(Number(v.cheat)) && Number.isFinite(Number(v.aggr))) {
+          d[k] = { cheat: Math.max(0, Math.min(100, Number(v.cheat))), aggr: Math.max(1, Math.min(100, Number(v.aggr))) };
+        }
+      }
+      return d;
+    })(),
     keys: {
       p1: Object.assign({}, d.p1, (s.keys && s.keys.p1) || {}),
       p2: Object.assign({}, d.p2, (s.keys && s.keys.p2) || {}),
@@ -93,6 +108,23 @@ export const useSettingsStore = defineStore('settings', {
     },
     save() {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(this.$state)); } catch { /* 私密模式 */ }
+    },
+    /** v3.7：四档 AI 配置 → argv 串（beginMatch 传给引擎）。
+     *  全部未配置 → 返回 null（argv 不加参数，引擎用内置曲线）。 */
+    aiProfileArgv() {
+      const parts = [], aggrs = [];
+      let any = false;
+      for (const k of [1, 3, 6, 8]) {
+        const v = this.aiProfile[k];
+        if (v) { any = true; parts.push((v.cheat / 100).toFixed(3)); aggrs.push((v.aggr / 100).toFixed(3)); }
+        else { parts.push('0'); aggrs.push('0'); }
+      }
+      return any ? parts.join(',') + '|' + aggrs.join(',') : null;
+    },
+    /** v3.7：恢复四档默认（= 未配置，引擎内置 v3.6 曲线） */
+    resetAiProfile() {
+      this.aiProfile = { 1: null, 3: null, 6: null, 8: null };
+      this.save();
     },
     /** user-config.ini（只含覆盖项；引擎 first-wins 叠在内置默认下）——口径同旧 l.3194-3227 */
     buildConfigIni() {

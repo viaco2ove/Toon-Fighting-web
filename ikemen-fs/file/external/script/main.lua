@@ -1192,6 +1192,10 @@ function main.f_commandLine()
 	if t_cmdAi then
 		table.insert(t_params, 'ai=' .. tostring(t_cmdAi))
 	end
+	--[toon v3.7] AI 参数透传（settings「游戏玩法」）：-aiprofile c.d → loadStart aiprofile=c/d
+	if flags['-aiprofile'] ~= nil then
+		table.insert(t_params, 'aiprofile=' .. tostring(flags['-aiprofile']))
+	end
 	loadStart(table.concat(t_params, ', '))
 	-- A netplay quick match (-ip) waits for both peers to finish loading, the
 	-- rendezvous start.lua's VS screen makes: without it each peer's delay
