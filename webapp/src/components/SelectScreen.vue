@@ -82,7 +82,7 @@ onMounted(() => {
     // 选人屏取消 → 回主界面
     app.screen = 'home';
     return true;
-  });
+  }, 'select');
 });
 
 /** 激活焦点元素（包一层，避免 SelectScreen 未装时抛错） */

@@ -18,7 +18,8 @@ const conn = useConnStore();
    轻拳(A/X)   = 确定（点击焦点元素）
    重拳(B/C)   = 取消（主界面无处可退 → 无操作） */
 
-/** 主界面可聚焦项：分组 = 视觉卡片，行 = 卡片内顺序 */
+/** 主界面可聚焦项：分组 = 视觉卡片，行 = 卡片序号（每个卡片一行），
+ *  列 = 卡片内按钮序号（模式按钮那一行有 4 个）。 */
 function collectFocusables() {
   const root = document.getElementById('home');
   if (!root) return [];
@@ -26,15 +27,15 @@ function collectFocusables() {
   const add = (el, group, row, col) => {
     if (el) items.push({ el, group, row, col });
   };
-  // 卡片 1：当前故事
+  // 卡片 1：当前故事（行 0）
   add(root.querySelector('#home-story'), 'story', 0, 0);
-  // 卡片 2：资产集
-  add(root.querySelector('#home-pack-pick'), 'pack', 0, 0);
-  // 卡片 3：角色实体绑定
-  add(root.querySelector('#home-bind'), 'bind', 0, 0);
-  // 卡片 4：四个模式按钮（同一行，横向排列）
+  // 卡片 2：资产集（行 1）
+  add(root.querySelector('#home-pack-pick'), 'pack', 1, 0);
+  // 卡片 3：角色实体绑定（行 2）
+  add(root.querySelector('#home-bind'), 'bind', 2, 0);
+  // 卡片 4：四个模式按钮（行 3，同一行横排）
   const btns = root.querySelectorAll('.btns .modebtn');
-  btns.forEach((b, i) => add(b, 'modes', 0, i));
+  btns.forEach((b, i) => add(b, 'modes', 3, i));
   return items;
 }
 
@@ -46,7 +47,7 @@ function refreshHomeFocus() {
 onMounted(async () => {
   await nextTick();
   refreshHomeFocus();
-  setCancelHandler(() => false); // 主界面无处可退
+  setCancelHandler(() => false, 'home'); // 主界面无处可退
 });
 watch(() => app.screen, async (s) => {
   if (s === 'home') { await nextTick(); refreshHomeFocus(); }

@@ -34,7 +34,17 @@ const FOCUS_CLS = 'tfnav-focus';
 /** 清理所有焦点标记 */
 function clearMarks() {
   for (const it of grid.items) it.el.classList.remove(FOCUS_CLS);
+  // ★还要清「历史高亮过的元素」：换屏/换页签后旧元素离开 grid.items，
+  //   只清 grid.items 清不到它们 → 页面上残留多个 .tfnav-focus，
+  //   document.querySelector('.tfnav-focus') 会取到别的屏的旧元素 → 焦点判定全错位
+  for (const el of markedEls) {
+    if (el && el.classList) el.classList.remove(FOCUS_CLS);
+  }
+  markedEls.clear();
 }
+
+/** 曾经被高亮的元素（跨屏/跨页签清理用） */
+const markedEls = new Set();
 
 /** 应用当前焦点的高亮 */
 export function applyFocus() {
@@ -42,6 +52,7 @@ export function applyFocus() {
   const it = grid.items[focusIndex.value];
   if (!it || !grid.visible) return;
   it.el.classList.add(FOCUS_CLS);
+  markedEls.add(it.el);
   // 滚动进可视区（选人屏格子多、设置页长）
   try {
     it.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -54,18 +65,23 @@ export function applyFocus() {
  *  @param {boolean} visible 是否显示焦点
  */
 export function setFocusables(screen, items, visible = true) {
-  if (grid.screen !== screen) {
-    clearMarks();
+  const changed = grid.screen !== screen;
+  // ★必须先清旧数组的高亮（换页签时旧元素会离开 grid.items，
+  //   之后 clearMarks() 再也清不到它 → 页面上会残留多个 .tfnav-focus，
+  //   querySelector 取到旧的第一个 → 焦点判定全错位）
+  clearMarks();
+  if (changed) {
     grid.items = [];
     focusIndex.value = -1;
   }
   grid.screen = screen;
-  grid.items = (items || []).filter((x) => x && x.el && x.el.isConnected);
+  const next = (items || []).filter((x) => x && x.el && x.el.isConnected);
+  // 内容变化但屏没变（页签切换 / 列表刷新）：旧焦点元素不在新列表里 → 焦点重置到第一个
+  const keepIdx = !changed && focusIndex.value >= 0 && focusIndex.value < next.length
+    && grid.items[focusIndex.value] && grid.items[focusIndex.value].el === next[focusIndex.value].el;
+  grid.items = next;
   grid.visible = visible;
-  // 初始焦点 = 第一个元素（没有焦点就等于「不能导航」）
-  if (focusIndex.value < 0 && grid.items.length) focusIndex.value = 0;
-  // 元素列表变化时按元素引用找回焦点（否则索引会指向别的元素）
-  else if (focusIndex.value >= grid.items.length) focusIndex.value = grid.items.length - 1;
+  if (!keepIdx) focusIndex.value = next.length ? 0 : -1;
   applyFocus();
 }
 
@@ -90,9 +106,12 @@ function findNext(dir) {
     const sameGroup = it.group === cur.group;
     let dr = it.row - cur.row, dc = it.col - cur.col;
     let score = Infinity;
-    if (dir === 'up' && dr < 0) score = -dr * 10 + Math.abs(dc);
+    // ★距离越近分数越小（越小越优先）：
+    //   主方向距离 × 10 + 横向偏差（偏差只作轻罚，不压过主方向）
+    //   （曾写成 100-dr*10 → 距离越远分越小 → 一次跳到最远的那一行）
+    if (dir === 'up' && dr < 0) score = (-dr) * 10 + Math.abs(dc);
     else if (dir === 'down' && dr > 0) score = dr * 10 + Math.abs(dc);
-    else if (dir === 'left' && dc < 0) score = -dc * 10 + Math.abs(dr) * 0.5;
+    else if (dir === 'left' && dc < 0) score = (-dc) * 10 + Math.abs(dr) * 0.5;
     else if (dir === 'right' && dc > 0) score = dc * 10 + Math.abs(dr) * 0.5;
     if (score === Infinity) continue;
     if (!sameGroup) score += 1000; // 跨组惩罚
@@ -156,11 +175,19 @@ export function activateFocused() {
   return true;
 }
 
-/** 取消（重拳 = 返回/取消）—— 由各屏自己实现 */
+/** 取消（重拳 = 返回/取消）—— 由各屏自己实现
+ *  ★按屏注册：多个屏都会 setCancelHandler，用「屏 id → handler」表，
+ *     cancelFocused() 只调当前屏的（否则后注册的屏会覆盖别的屏的）。 */
+const cancelHandlers = new Map();
+export function setCancelHandler(fn, screen = '') {
+  if (!screen) { cancelHandler = fn; return; }
+  cancelHandlers.set(screen, fn);
+}
 let cancelHandler = null;
-export function setCancelHandler(fn) { cancelHandler = fn; }
+/** 当前屏的取消处理器（未注册屏 id 时回退到全局 handler） */
 export function cancelFocused() {
-  if (cancelHandler) return cancelHandler();
+  const h = cancelHandlers.get(grid.screen) || cancelHandler;
+  if (h) return h();
   return false;
 }
 
@@ -182,3 +209,14 @@ window.__tfFocus = () => ({
   focusedEl: grid.items[focusIndex.value] ? (grid.items[focusIndex.value].el.id || grid.items[focusIndex.value].el.className) : null,
   enabled: focusEnabled(),
 });
+
+// 探针/调试观测点：手动触发导航（模拟摇杆推方向）
+window.__tfNav = (dir) => {
+  const ok = navDirection(dir);
+  return {
+    ok,
+    index: focusIndex.value,
+    focusedEl: grid.items[focusIndex.value] ? (grid.items[focusIndex.value].el.id || grid.items[focusIndex.value].el.className) : null,
+    items: grid.items.map((it) => ({ id: it.el.id || it.className, group: it.group, row: it.row, col: it.col })),
+  };
+};

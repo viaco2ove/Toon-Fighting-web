@@ -127,16 +127,16 @@ export function installPad() {
         btn.classList.add('pressed');
         setTimeout(() => btn.classList.remove('pressed'), 180);
         const act = btn.dataset.act;
+        // ★只在【选人屏】走 SelectScreen 的专属语义；其它屏（主界面/设置）
+        //   必须走通用焦点导航 —— 否则设置页的重拳会被选人屏的回调吞掉（实测不退出）
+        const selOn = selEl && selEl.classList.contains('on');
+        if (selOn && window.__tfPadSelPress) {
+          if (window.__tfPadSelPress(act) === true) return;
+        }
         if (act === 'a' || act === 'x') {
-          // 轻拳 = 确定 → 优先走选人屏自己的语义（选角色），否则激活焦点元素
-          if (!(window.__tfPadSelPress && window.__tfPadSelPress(act) === true)) {
-            activateFocused();
-          }
+          activateFocused();      // 轻拳 = 确定
         } else if (act === 'b' || act === 'c' || act === 'y' || act === 'z') {
-          // 重拳 = 取消
-          if (!(window.__tfPadSelPress && window.__tfPadSelPress(act) === true)) {
-            cancelFocused();
-          }
+          cancelFocused();        // 重拳 = 取消
         }
         return;
       }
@@ -237,7 +237,11 @@ export function installPad() {
     joyMove(e);
   });
   joyEl.addEventListener('pointermove', (e) => {
-    if (joyEl.hasPointerCapture(e.pointerId)) joyMove(e);
+    // 不用 hasPointerCapture 做守卫：部分环境（合成事件 / 某些 WebView）
+    // 拿不到 capture 状态会导致摇杆完全失灵。pointerdown 已 preventDefault，
+    // 移动事件只在摇杆上（joyEl 内）才处理即可。
+    if (!joyEl.classList.contains('grabbing')) return;
+    joyMove(e);
   });
   joyEl.addEventListener('pointerup', joyReset);
   joyEl.addEventListener('pointercancel', joyReset);

@@ -235,13 +235,18 @@ function collectSettingsFocusables() {
 
 async function refreshSettingsFocus() {
   await nextTick();
+  // 再等一帧：页签切换时 .stpane.on 的 class 绑定是异步的
+  await new Promise((r) => setTimeout(r, 30));
   setFocusables('settings', collectSettingsFocusables(), true);
 }
 
 // 页签切换 → 焦点网格重建
-watch(() => tab, async () => { await refreshSettingsFocus(); });
+// ★watch(() => tab) 不会触发：getter 返回的是 ref 对象，Vue 不自动解包 → 必须 watch(tab, ...)
+// ★flush:'post' —— 必须等 DOM 更新完再收集：默认 pre-flush 时 .stpane.on 的
+//   class 还是旧页签的（实测收集到键位配置页的 26 项而不是个性化页的项）
+watch(tab, async () => { await refreshSettingsFocus(); }, { flush: 'post' });
 // 设置页显示 → 重建
-watch(() => props.on, async (v) => { if (v) { await nextTick(); refreshSettingsFocus(); } });
+watch(() => props.on, async (v) => { if (v) { await nextTick(); refreshSettingsFocus(); } }, { flush: 'post' });
 
 // 重拳 = 取消 → 关设置页回主界面
 setCancelHandler(() => {
@@ -251,7 +256,7 @@ setCancelHandler(() => {
     return true;
   }
   return false;
-});
+}, 'settings');
 onMounted(async () => {
   document.addEventListener('keydown', onKeydown, true);
   ensurePadWatch();

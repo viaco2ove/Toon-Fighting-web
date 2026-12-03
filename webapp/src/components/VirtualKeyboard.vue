@@ -17,6 +17,8 @@ import { useAppStore } from '../stores/app.js';
 const app = useAppStore();
 
 const kbOn = ref(false);
+/** 关闭中标志：防止 close() 触发的重渲染 → focusin → 键盘立刻弹回 */
+let closing = false;
 /** 当前输入目标 */
 const target = ref(null);
 /** 目标输入框的当前值（虚拟键盘维护） */
@@ -53,6 +55,9 @@ function isTextInput(el) {
 /** 打开键盘 */
 function openFor(el) {
   if (!isTextInput(el)) return;
+  // ★关闭过程中禁止重开：close() 里 dispatchEvent('input') 会触发 Vue 重渲染，
+  //   渲染后输入框可能再次获得焦点 → focusin → 键盘被立刻弹回来（实测「确定」按了不关）
+  if (closing) return;
   target.value = el;
   buf.value = el.value || '';
   caret.value = buf.value.length;
@@ -67,6 +72,7 @@ function openFor(el) {
 
 /** 关闭键盘（保留/放弃） */
 function close(commit) {
+  closing = true;
   const el = target.value;
   if (el) {
     el.removeAttribute('readonly');
@@ -81,6 +87,8 @@ function close(commit) {
   kbOn.value = false;
   target.value = null;
   buf.value = '';
+  // 下一帧再放开锁定（等 Vue 重渲染 + blur 生效）
+  setTimeout(() => { closing = false; }, 120);
 }
 
 /** 把缓冲写回输入框（实时，让 Vue 的 v-model 同步） */
@@ -137,7 +145,7 @@ function moveCaret(d) {
 }
 
 /* ---- 事件接线 ---- */
-let onFocusIn = null, onKeyDown = null, onResize = null, onVisualViewport = null;
+let onFocusIn = null, onKeyDown = null, onResize = null, onVisualViewport = null, onDocDown = null;
 
 onMounted(() => {
   // 捕获阶段的 focusin：任何 input 聚焦都接管
@@ -148,6 +156,16 @@ onMounted(() => {
     openFor(el);
   };
   document.addEventListener('focusin', onFocusIn, true);
+
+  // 点击键盘外部 → 收起键盘（提交已输入的内容）
+  onDocDown = (e) => {
+    if (!kbOn.value) return;
+    const kb = document.getElementById('vfkb');
+    const box = document.querySelector('.vfkb-input');
+    if (kb && (kb.contains(e.target) || (box && box.contains(e.target)))) return;
+    close(true);
+  };
+  document.addEventListener('pointerdown', onDocDown, true);
 
   // 阻止系统键盘：keydown 时 preventDefault（输入字符走自绘）
   onKeyDown = (e) => {
@@ -173,6 +191,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('focusin', onFocusIn, true);
+  if (onDocDown) document.removeEventListener('pointerdown', onDocDown, true);
   document.removeEventListener('keydown', onKeyDown, true);
   window.removeEventListener('resize', onResize);
   if (window.visualViewport && onVisualViewport) window.visualViewport.removeEventListener('resize', onVisualViewport);
