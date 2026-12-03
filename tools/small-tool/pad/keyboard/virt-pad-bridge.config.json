@@ -1,0 +1,41 @@
+{
+  "profile": "xbox-360-wired",
+  "identityKey": "viaco-debug-pad",
+  "deviceName": "PadForge Debug Pad",
+  "rateHz": 120,
+  "stopKey": "Escape",
+  "leftStick": {
+    "up": "W",
+    "down": "S",
+    "left": "A",
+    "right": "D"
+  },
+  "rightStick": {
+    "up": "Up",
+    "down": "Down",
+    "left": "Left",
+    "right": "Right"
+  },
+  "dpad": {
+    "up": null,
+    "down": null,
+    "left": null,
+    "right": null
+  },
+  "buttons": {
+    "A": "J",
+    "B": "K",
+    "X": "U",
+    "Y": "I",
+    "LeftBumper": "Q",
+    "RightBumper": "E",
+    "Back": "Tab",
+    "Start": "Enter",
+    "LeftStick": "Shift",
+    "RightStick": "Ctrl"
+  },
+  "triggers": {
+    "leftTrigger": null,
+    "rightTrigger": "Space"
+  }
+}

@@ -16,6 +16,10 @@ let rannT = 0;
 export function resetBattleSession() {
   matchSettled = false;
   settleCleanupDone = false;
+  // ★ 2026-12-03 真机实锤：漏重置揭幕一次性锁 → 同页重启后 TF_FIGHT 被
+  //   `if (revealBattle._done) return` 挡住 → 「加载中」遮罩永不撤，下一局卡死。
+  //   整页 reload 的老链路会重建 JS 世界所以一直没暴露。
+  revealBattle._done = false;
   clearTimeout(rannT);
   rannT = 0;
 }

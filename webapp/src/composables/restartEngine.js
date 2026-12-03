@@ -27,6 +27,9 @@ function resetSessionState() {
     window.__tfEngineGone = 0;
     window.__tfWasmInstantiatedFrom = '';
     window.__tfRunErr = '';
+    // ★ 2026-12-03：揭幕观测点同整页 reload 口径（reload 后 falsy）——
+    //   黑屏探测器在揭幕信号到来前不开始 rs=2 采样
+    window.__tfFightReady = false;
   } catch { /* 忽略 */ }
   try { resetBattleSession(); } catch { /* 忽略 */ }
   try { resetWatchdogSession(); } catch { /* 忽略 */ }

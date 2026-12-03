@@ -7,6 +7,7 @@ import { installEngineConsoleHook } from './composables/useCombatBridge.js';
 import { installCapacitorFetchShim } from './composables/capacitorShim.js';
 import { installBattleLayer } from './composables/battleLayer.js';
 import { installPad } from './composables/usePadJoy.js';
+import { installSkillKeys, installSkillPadWatch } from './composables/useSkillKeys.js';
 import { installHeadAv } from './composables/battleExtras.js';
 import { installPackPick, loadBaseChars } from './composables/usePackPick.js';
 import { installWatchdog } from './composables/useWatchdog.js';
@@ -32,3 +33,6 @@ installBmenu();
 // 的监听全部改走 Vue 事件（HomeScreen @open-story/@open-bind + StoryScreen 内部），
 // 命令式 addEventListener 与 Vue @click 双重绑定会触发两次 openStory。
 installSpeechHooks();
+// 泛技能按键绑定：键盘 1/2/3/4+q（P2 7/8/9/0+p）+ 手柄右摇杆选槽/R3 换组
+installSkillKeys();
+installSkillPadWatch();

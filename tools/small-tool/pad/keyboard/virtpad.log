@@ -1,0 +1,28 @@
+12:30:49.698  === 启动 (admin=True) ===
+12:30:52.365  已创建虚拟手柄: profile=xbox-360-wired index=0 key=viaco-debug-pad
+12:30:53.193  XTEST 初始: slot=0 pkt=0 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0
+12:30:53.251  submit 模式=ref
+12:30:53.390  XTEST 按A: slot=0 pkt=1 btn=0x1000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0
+12:30:53.529  XTEST 左摇杆X=-1: slot=0 pkt=2 btn=0x0000 LX=-32768 LY=0 RX=0 RY=0 LT=0 RT=0
+12:30:53.667  XTEST 左摇杆Y=+1: slot=0 pkt=3 btn=0x0000 LX=0 LY=32767 RX=0 RY=0 LT=0 RT=0
+12:30:53.805  XTEST 右摇杆Y=+1: slot=0 pkt=4 btn=0x0000 LX=0 LY=0 RX=0 RY=32767 LT=0 RT=0
+12:30:53.929  XTEST 右扳机=1: slot=0 pkt=5 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=255
+12:30:54.066  XTEST Hat=North: slot=0 pkt=6 btn=0x0001 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0
+12:30:54.206  XTEST 归零: slot=0 pkt=7 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0
+12:30:54.225  进入主循环，rate=120Hz，退出键=Escape
+12:31:24.214  心跳: slot=0 pkt=7 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:31:54.237  心跳: slot=0 pkt=7 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:32:24.242  心跳: slot=0 pkt=9 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:32:54.259  心跳: slot=0 pkt=9 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:33:24.266  心跳: slot=0 pkt=59 btn=0x0000 LX=0 LY=0 RX=0 RY=32767 LT=0 RT=0  state=0|0|0|1|0|0|0|None
+12:33:54.281  心跳: slot=0 pkt=86 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:34:24.299  心跳: slot=0 pkt=89 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:34:54.302  心跳: slot=0 pkt=115 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:35:24.309  心跳: slot=0 pkt=117 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:35:54.318  心跳: slot=0 pkt=155 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:36:24.328  心跳: slot=0 pkt=159 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:36:54.344  心跳: slot=0 pkt=161 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:37:24.353  心跳: slot=0 pkt=162 btn=0x0080 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|512|None
+12:37:54.361  心跳: slot=0 pkt=163 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:38:24.379  心跳: slot=0 pkt=163 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None
+12:38:54.388  心跳: slot=0 pkt=206 btn=0x0000 LX=0 LY=0 RX=0 RY=0 LT=0 RT=0  state=0|0|0|0|0|0|0|None

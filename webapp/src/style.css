@@ -553,6 +553,16 @@
   #skills button:active{transform:scale(.94);border-color:var(--gold)}
   #skills button b{display:block;color:var(--fxc,var(--gold));font-family:Consolas,monospace;font-weight:700;
     margin-top:2px;font-size:10px}
+  /* 泛技能键位角标：左上角 = P1 键，右上角 = P2 键 */
+  #skills .skk{position:absolute;top:3px;left:5px;font-style:normal;font-size:10px;font-weight:900;
+    color:#0d1017;background:var(--gold);border-radius:4px;padding:0 4px;line-height:1.4;
+    font-family:Consolas,monospace;pointer-events:none}
+  #skills .skk.skk2{left:auto;right:5px;background:var(--cyan);color:#04222a}
+  #skills button{position:relative;padding-top:16px}
+  #skills button.sknext{grid-column:1 / -1;padding-top:10px}
+  #skills button.sknext .skk{top:2px}
+  /* 手柄当前选中槽位 */
+  #skills button.sksel{border-color:var(--gold);box-shadow:0 0 0 1px rgba(255,194,51,.4),0 0 14px rgba(255,194,51,.3)}
   /* 泛技能点击浮字 → 游戏风技能名艺术字（渐变填充+描边+发光+斜切，属性配色） */
   .skillpop{--fxc:#ffc233;--sk1:#fff6d8;--sk2:#ffc233;--sk3:#ff8a00;--skg:rgba(255,194,51,.5);
     position:fixed;left:50%;top:13%;transform:translateX(-50%);z-index:47;pointer-events:none;

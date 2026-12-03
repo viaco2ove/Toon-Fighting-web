@@ -113,12 +113,27 @@ export function renderSkills() {
   const SKILLS_PER_PAGE = 4;
   const pages = Math.max(1, Math.ceil(moves.length / SKILLS_PER_PAGE));
   const page = Math.min(Number(root.dataset.page || 0), pages - 1);
-  for (const mv of moves.slice(page * SKILLS_PER_PAGE, page * SKILLS_PER_PAGE + SKILLS_PER_PAGE)) {
+  // ★泛技能键位提示：把该槽位绑定的键显示在按钮角标上（键盘 P1/P2 各自一套）
+  const sk = st.skillKeys;
+  const keyLabel = (code) => {
+    if (!code) return '';
+    if (code.startsWith('Digit')) return code.slice(5);
+    if (code.startsWith('Key')) return code.slice(3);
+    return code;
+  };
+  const pageMoves = moves.slice(page * SKILLS_PER_PAGE, page * SKILLS_PER_PAGE + SKILLS_PER_PAGE);
+  for (let i = 0; i < pageMoves.length; i++) {
+    const mv = pageMoves[i];
     const b = document.createElement('button');
     b.dataset.sname = mv.name;
+    b.dataset.slot = String(i);
     if (mv.fx) b.style.setProperty('--fxc', attrColor(mv.fx));   // 键序文字按属性着色
     if (mv.desc) b.title = mv.desc;
-    b.innerHTML = esc(mv.name) + '<b>' +
+    const k1 = keyLabel(sk.p1[i]);
+    const k2 = keyLabel(sk.p2[i]);
+    b.innerHTML = (k1 ? '<em class="skk">' + esc(k1) + '</em>' : '') +
+      (k2 ? '<em class="skk skk2">' + esc(k2) + '</em>' : '') +
+      esc(mv.name) + '<b>' +
       (mv.cmd
         ? esc(mv.cmd.join(' '))
         : esc((mv.seq || []).map((a) => tokenLabel(st.keys.p1[a] || '')).join('→'))) + '</b>';
@@ -145,7 +160,10 @@ export function renderSkills() {
     }
   }, 150);
   const t = document.createElement('button');
-  t.innerHTML = '<b>🔁换组 ' + (page + 1) + '/' + pages + '</b>';
+  t.className = 'sknext';
+  t.innerHTML = '<b>🔁换组 ' + (page + 1) + '/' + pages + '</b>' +
+    '<em class="skk">' + esc(keyLabel(sk.p1Next)) + '</em>' +
+    '<em class="skk skk2">' + esc(keyLabel(sk.p2Next)) + '</em>';
   t.addEventListener('click', () => {
     root.dataset.page = String((page + 1) % pages);
     renderSkills();

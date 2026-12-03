@@ -122,7 +122,10 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   }
 
   const { startEngine } = useEngine();
-  const { run } = await startEngine(argv, {
+  // ★ go 必须解构出来：run().then 里判 go.__tfManualExit（teardownEngine 打的
+  //   主动回收标记）。漏解构 → 引擎正常退出时 ReferenceError: go is not defined
+  //   → 误报「引擎异常」走自愈链 → 静默恢复与「下一局」重启撞车（2026-12-03 真机实锤）
+  const { run, go } = await startEngine(argv, {
     onProgress: (pct, text) => {
       const bar = document.getElementById('bar');
       const p = document.getElementById('pct');

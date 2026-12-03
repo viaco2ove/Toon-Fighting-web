@@ -76,7 +76,46 @@ function setAggr(lv, v) {
 
 // ---- 键位捕获（旧 l.3275-3305 原样：Escape 取消，重复键让位交换） ----
 function startKeyCapture(player, act) { capturing.value = { player, act }; }
+
+/* ===== 泛技能键位捕获（2026-12-03）===== */
+const skillCapturing = ref(null); // { p: 'p1'|'p2', i: 0..3 | -1(换组) }
+
+/** KeyboardEvent.code → 简短显示（'Digit1'→'1'，'KeyQ'→'Q'） */
+function codeLabel(code) {
+  if (!code) return '—';
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Numpad')) return 'Num' + code.slice(6);
+  return code;
+}
+
+function startSkillCapture(p, i) { skillCapturing.value = { p, i }; }
+
+function resetSkillKeys() {
+  st.skillKeys = { p1: ['Digit1', 'Digit2', 'Digit3', 'Digit4'], p1Next: 'KeyQ',
+                   p2: ['Digit7', 'Digit8', 'Digit9', 'Digit0'], p2Next: 'KeyP' };
+  st.save();
+}
+
+function onSkillKeydown(e) {
+  if (!skillCapturing.value) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.code === 'Escape') { skillCapturing.value = null; return; }
+  const { p, i } = skillCapturing.value;
+  const sk = st.skillKeys;
+  if (p === 'p1') {
+    if (i < 0) sk.p1Next = e.code;
+    else sk.p1[i] = e.code;
+  } else {
+    if (i < 0) sk.p2Next = e.code;
+    else sk.p2[i] = e.code;
+  }
+  skillCapturing.value = null;
+  st.save();
+}
 function onKeydown(e) {
+  // 泛技能键位捕获优先（它的界面更靠后，先响应）
+  if (skillCapturing.value) { onSkillKeydown(e); return; }
   if (!capturing.value) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if (e.code === 'Escape') { capturing.value = null; return; }
@@ -362,6 +401,44 @@ function logoutHint() {
       </div>
 
       <div class="stpane" :class="{ on: tab === 'keys' }" id="pane-keys">
+        <!-- ★ 泛技能键位（2026-12-03） -->
+        <div class="pane-title">泛技能键位</div>
+        <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin:0 0 8px">
+          战斗中按「技能 1~4」触发技能条对应技能的指令；「换组」切换技能页。
+          默认：P1 = 1 / 2 / 3 / 4 + q(换组)，P2 = 7 / 8 / 9 / 0 + p(换组)。
+          实体手柄：<b>右摇杆上下左右</b>选槽位并触发、<b>R3</b>（右摇杆按下）换组。</div>
+        <div class="keygrid" id="skillgrid-p1">
+          <div v-for="(k, i) in st.skillKeys.p1" :key="'sk1' + i" class="krow">
+            <span>P1 技能 {{ i + 1 }}</span>
+            <button :class="{ listen: skillCapturing && skillCapturing.p === 'p1' && skillCapturing.i === i }"
+              @click="startSkillCapture('p1', i)">
+              {{ skillCapturing && skillCapturing.p === 'p1' && skillCapturing.i === i ? '按任意键…' : codeLabel(k) }}</button>
+          </div>
+          <div class="krow">
+            <span>P1 换组</span>
+            <button :class="{ listen: skillCapturing && skillCapturing.p === 'p1' && skillCapturing.i === -1 }"
+              @click="startSkillCapture('p1', -1)">
+              {{ skillCapturing && skillCapturing.p === 'p1' && skillCapturing.i === -1 ? '按任意键…' : codeLabel(st.skillKeys.p1Next) }}</button>
+          </div>
+        </div>
+        <div class="keygrid" id="skillgrid-p2" style="margin-top:10px">
+          <div v-for="(k, i) in st.skillKeys.p2" :key="'sk2' + i" class="krow">
+            <span>P2 技能 {{ i + 1 }}</span>
+            <button :class="{ listen: skillCapturing && skillCapturing.p === 'p2' && skillCapturing.i === i }"
+              @click="startSkillCapture('p2', i)">
+              {{ skillCapturing && skillCapturing.p === 'p2' && skillCapturing.i === i ? '按任意键…' : codeLabel(k) }}</button>
+          </div>
+          <div class="krow">
+            <span>P2 换组</span>
+            <button :class="{ listen: skillCapturing && skillCapturing.p === 'p2' && skillCapturing.i === -1 }"
+              @click="startSkillCapture('p2', -1)">
+              {{ skillCapturing && skillCapturing.p === 'p2' && skillCapturing.i === -1 ? '按任意键…' : codeLabel(st.skillKeys.p2Next) }}</button>
+          </div>
+        </div>
+        <div class="btns" style="display:flex;gap:10px;margin-top:12px">
+          <button id="st-skreset" class="primary" style="flex:1;padding:10px 0;font-weight:900"
+            @click="resetSkillKeys">恢复默认键位</button>
+        </div>
         <div class="pane-title">玩家 1（P1）</div>
         <div class="keygrid" id="keygrid-p1">
           <div v-for="[act, label] in KEY_ACTIONS" :key="'p1' + act" class="krow">
@@ -381,6 +458,7 @@ function logoutHint() {
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           点一下按键框，再按你想要的键即可改绑。<span style="color:#ffb4ad">红色</span>表示这个键被两个动作同时占用，请改开。
           键名枚举见引擎 KeyToStringLUT（UP/DOWN/LEFT/RIGHT/RETURN/RSHIFT 等）。</div>
+
       </div>
 
       <div class="stpane" :class="{ on: tab === 'perf' }" id="pane-perf">

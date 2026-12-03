@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0e14">
+<title>手机手柄 · PadForge 调试</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#161b26; --panel2:#1e2534;
+    --line:#2b3446; --txt:#e8edf7; --dim:#8794ab;
+    --accent:#4ea1ff; --ok:#37d17a; --bad:#ff5d5d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{
+    margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    touch-action:none;user-select:none;-webkit-user-select:none;
+    overscroll-behavior:none;
+  }
+  #app{position:fixed;inset:0;display:flex;flex-direction:column}
+
+  /* 状态栏 */
+  #bar{
+    display:flex;align-items:center;gap:10px;padding:6px 12px;
+    font-size:12px;color:var(--dim);border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#10151f,#0b0e14);
+    padding-top:calc(6px + env(safe-area-inset-top));
+  }
+  #dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none;transition:.2s}
+  #dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  #bar .sp{flex:1}
+  #rtt{font-variant-numeric:tabular-nums}
+  #url{color:#5c6882;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
+
+  /* 主区 */
+  #stage{flex:1;display:flex;align-items:stretch;gap:1vmin;padding:1.5vmin;min-height:0}
+
+  .zone{flex:1;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0}
+
+  /* 摇杆 */
+  .stick{
+    position:relative;width:min(38vh,38vw,260px);aspect-ratio:1;border-radius:50%;
+    background:radial-gradient(circle at 50% 45%,#1b2231,#121722 70%);
+    border:1px solid var(--line);
+    box-shadow:inset 0 6px 18px rgba(0,0,0,.55), 0 2px 10px rgba(0,0,0,.35);
+    touch-action:none;
+  }
+  .stick::after{
+    content:'';position:absolute;left:50%;top:50%;width:88%;height:88%;
+    transform:translate(-50%,-50%);border-radius:50%;border:1px dashed rgba(255,255,255,.06);
+  }
+  .knob{
+    position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 40% 35%,#5a6b8c,#2c3547 65%,#222a38);
+    border:1px solid #46536e;
+    box-shadow:0 4px 14px rgba(0,0,0,.6), inset 0 2px 6px rgba(255,255,255,.12);
+    transition:box-shadow .12s;
+    will-change:transform;
+  }
+  .stick.active .knob{box-shadow:0 4px 20px rgba(78,161,255,.45), inset 0 2px 6px rgba(255,255,255,.18)}
+  .stick .label{
+    position:absolute;bottom:-1.8em;left:0;right:0;text-align:center;
+    font-size:11px;color:#55617a;letter-spacing:.05em;
+  }
+  .stick .val{
+    position:absolute;top:8%;left:0;right:0;text-align:center;
+    font-size:11px;color:#66738c;font-variant-numeric:tabular-nums;
+  }
+
+  /* 方向键 */
+  #dpad{
+    display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+    gap:.7vmin;width:min(26vh,26vw,180px);aspect-ratio:1;
+  }
+  .dbtn{
+    background:var(--panel);border:1px solid var(--line);border-radius:1.2vmin;
+    display:flex;align-items:center;justify-content:center;
+    color:#8ea0bd;font-size:1.6vmin;transition:.08s;
+  }
+  .dbtn.on{background:#25344b;border-color:var(--accent);color:#cfe2ff}
+  .dbtn.blank{background:transparent;border:none}
+
+  /* 右侧按键区 */
+  #right{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2vmin}
+  .row{display:flex;gap:1.2vmin;align-items:center;justify-content:center}
+  .btn{
+    display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,#232b3b,#1a2130);
+    border:1px solid #35405a;border-radius:1.4vmin;
+    color:#c8d6ee;font-weight:600;
+    box-shadow:0 3px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+    transition:.06s;
+  }
+  .btn.on{background:linear-gradient(180deg,#31527d,#24405f);border-color:var(--accent);color:#fff;transform:scale(.96)}
+
+  .shoulder{width:min(15vh,15vw,96px);height:min(7vh,7vw,44px);font-size:1.8vmin}
+  .trigger{width:min(15vh,15vw,96px);height:min(6vh,6vw,38px);font-size:1.6vmin;color:#9fb2cf}
+
+  /* ABXY 菱形 */
+  #abxy{position:relative;width:min(30vh,30vw,210px);aspect-ratio:1}
+  #abxy .btn{
+    position:absolute;width:38%;aspect-ratio:1;border-radius:50%;font-size:2.4vmin;
+  }
+  #btnY{left:31%;top:0}
+  #btnX{left:0;top:31%}
+  #btnB{left:62%;top:31%}
+  #btnA{left:31%;top:62%}
+  #btnA{color:#ff8a8a;border-color:#6d3b3b}
+  #btnB{color:#ffd27a;border-color:#6d5a33}
+  #btnX{color:#8ab6ff;border-color:#33456d}
+  #btnY{color:#9de3a8;border-color:#336d43}
+
+  .small{width:min(9vh,9vw,56px);height:min(5vh,5vw,32px);font-size:1.4vmin}
+
+  /* 未连接遮罩 */
+  #splash{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;
+    align-items:center;justify-content:center;background:rgba(11,14,20,.94);
+    z-index:50;text-align:center;padding:24px;
+  }
+  #splash h1{font-size:18px;margin:0;font-weight:600}
+  #splash p{font-size:13px;color:var(--dim);margin:0;line-height:1.7;max-width:34em}
+  #splash code{background:#1a2231;padding:2px 6px;border-radius:4px;color:#9fc4ff;font-size:12px}
+  #splash.hide{display:none}
+  .big{font-size:15px;color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <span id="dot"></span>
+    <span id="stat">未连接</span>
+    <span id="rtt"></span>
+    <span class="sp"></span>
+    <span id="echo"></span>
+    <span id="url"></span>
+  </div>
+
+  <div id="stage">
+    <div class="zone">
+      <div class="stick" id="stickL"><div class="val" id="valL">0.00, 0.00</div><div class="knob"></div><div class="label">左摇杆</div></div>
+    </div>
+    <div class="zone">
+      <div id="dpad">
+        <div class="dbtn blank"></div><div class="dbtn" data-hat="North">▲</div><div class="dbtn blank"></div>
+        <div class="dbtn" data-hat="West">◀</div><div class="dbtn blank"></div><div class="dbtn" data-hat="East">▶</div>
+        <div class="dbtn blank"></div><div class="dbtn" data-hat="South">▼</div><div class="dbtn blank"></div>
+      </div>
+    </div>
+    <div class="zone">
+      <div id="right">
+        <div class="row">
+          <div class="btn trigger" id="btnLT">LT</div>
+          <div class="btn trigger" id="btnRT">RT</div>
+        </div>
+        <div class="row">
+          <div class="btn shoulder" id="btnLB">LB</div>
+          <div class="btn shoulder" id="btnRB">RB</div>
+        </div>
+        <div id="abxy">
+          <div class="btn" id="btnY">Y</div>
+          <div class="btn" id="btnX">X</div>
+          <div class="btn" id="btnB">B</div>
+          <div class="btn" id="btnA">A</div>
+        </div>
+        <div class="row">
+          <div class="btn small" id="btnBack">BACK</div>
+          <div class="btn small" id="btnStart">START</div>
+        </div>
+      </div>
+    </div>
+    <div class="zone">
+      <div class="stick" id="stickR"><div class="val" id="valR">0.00, 0.00</div><div class="knob"></div><div class="label">右摇杆</div></div>
+    </div>
+  </div>
+</div>
+
+<div id="splash">
+  <h1>手机手柄</h1>
+  <p id="splashMsg">正在连接 PC 端的虚拟手柄服务…</p>
+  <p>如果一直连不上：<br>1. 确认 PC 上 `pad-web-server.ps1` 正在运行<br>2. USB 方式需要先执行 <code>adb reverse tcp:8765 tcp:8765</code><br>3. 地址应为 <code>http://127.0.0.1:8765/pad-handle.html</code></p>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var WS_URL = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  document.getElementById('url').textContent = location.host;
+
+  var state = { lx:0, ly:0, rx:0, ry:0, lt:0, rt:0, buttons:{}, hat:'None' };
+  var ws = null, connected = false, rtt = 0;
+  var lastSig = '', lastSend = 0;
+
+  var dot = document.getElementById('dot');
+  var stat = document.getElementById('stat');
+  var echo = document.getElementById('echo');
+  var rttEl = document.getElementById('rtt');
+  var splash = document.getElementById('splash');
+  var splashMsg = document.getElementById('splashMsg');
+
+  /* ---------- 摇杆 ---------- */
+  function makeStick(el, onMove, onEnd){
+    var knob = el.querySelector('.knob');
+    var valEl = el.querySelector('.val');
+    var active = false, max = 1, pid = null;
+    var vx = 0, vy = 0;
+
+    function setKnob(nx, ny){
+      // nx, ny ∈ [-1,1]，ny 正值向上
+      var px = nx * max, py = -ny * max;
+      knob.style.transform = 'translate(calc(-50% + ' + px + 'px), calc(-50% + ' + py + 'px))';
+      valEl.textContent = nx.toFixed(2) + ', ' + ny.toFixed(2);
+    }
+
+    function handle(e){
+      var r = el.getBoundingClientRect();
+      var cx = r.left + r.width/2, cy = r.top + r.height/2;
+      max = r.width * 0.30;                 // 旋钮可移动半径
+      var dx = e.clientX - cx, dy = e.clientY - cy;
+      var len = Math.hypot(dx, dy) || 1;
+      if (len > max){ dx = dx / len * max; dy = dy / len * max; }
+      vx = dx / max; vy = -dy / max;
+      // 死区 + 归一化（让边缘刚好到 1）
+      var m = Math.hypot(vx, vy);
+      if (m < 0.12){ vx = 0; vy = 0; }
+      else if (m > 1){ vx /= m; vy /= m; }
+      setKnob(vx, vy);
+      onMove(vx, vy);
+    }
+
+    el.addEventListener('pointerdown', function(e){
+      e.preventDefault();
+      active = true; pid = e.pointerId;
+      el.classList.add('active');
+      try { el.setPointerCapture(pid); } catch(err){}
+      handle(e);
+    });
+    el.addEventListener('pointermove', function(e){
+      if (!active || e.pointerId !== pid) return;
+      e.preventDefault();
+      handle(e);
+    });
+    function up(e){
+      if (!active) return;
+      if (e && e.pointerId !== undefined && e.pointerId !== pid) return;
+      active = false; pid = null;
+      el.classList.remove('active');
+      vx = 0; vy = 0; setKnob(0, 0);
+      onEnd();
+    }
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+
+    return { reset: function(){ vx=0; vy=0; setKnob(0,0); onEnd(); } };
+  }
+
+  makeStick(document.getElementById('stickL'),
+    function(x,y){ state.lx = x; state.ly = y; },
+    function(){ state.lx = 0; state.ly = 0; });
+
+  makeStick(document.getElementById('stickR'),
+    function(x,y){ state.rx = x; state.ry = y; },
+    function(){ state.rx = 0; state.ry = 0; });
+
+  /* ---------- 按钮 ---------- */
+  var BTN_MAP = {
+    btnA:'A', btnB:'B', btnX:'X', btnY:'Y',
+    btnLB:'LeftBumper', btnRB:'RightBumper',
+    btnBack:'Back', btnStart:'Start',
+    btnLT:'__LT__', btnRT:'__RT__'
+  };
+  Object.keys(BTN_MAP).forEach(function(id){
+    var el = document.getElementById(id);
+    var name = BTN_MAP[id];
+    function press(e){
+      e.preventDefault();
+      el.classList.add('on');
+      if (name === '__LT__') state.lt = 1;
+      else if (name === '__RT__') state.rt = 1;
+      else state.buttons[name] = true;
+    }
+    function release(e){
+      el.classList.remove('on');
+      if (name === '__LT__') state.lt = 0;
+      else if (name === '__RT__') state.rt = 0;
+      else delete state.buttons[name];
+    }
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('pointerleave', release);
+  });
+
+  /* ---------- 方向键 ---------- */
+  var hatSet = {};
+  var HAT_ORDER = ['North','East','South','West'];
+  function computeHat(){
+    var pressed = HAT_ORDER.filter(function(d){ return hatSet[d]; });
+    if (pressed.length === 0) return 'None';
+    if (pressed.length === 2){
+      // 相邻两向 → 斜向
+      var s = pressed.join('+');
+      if (s === 'North+East') return 'NorthEast';
+      if (s === 'North+West') return 'NorthWest';
+      if (s === 'South+East') return 'SouthEast';
+      if (s === 'South+West') return 'SouthWest';
+    }
+    return pressed[0];
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-hat]'), function(el){
+    var dir = el.getAttribute('data-hat');
+    function on(e){ e.preventDefault(); el.classList.add('on'); hatSet[dir] = true; state.hat = computeHat(); }
+    function off(e){ el.classList.remove('on'); delete hatSet[dir]; state.hat = computeHat(); }
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  });
+
+  /* ---------- 发送 ---------- */
+  function buildPayload(){
+    var btns = Object.keys(state.buttons);
+    return JSON.stringify({
+      type:'state',
+      lx:+state.lx.toFixed(3), ly:+state.ly.toFixed(3),
+      rx:+state.rx.toFixed(3), ry:+state.ry.toFixed(3),
+      lt:state.lt, rt:state.rt,
+      buttons:btns, hat:state.hat
+    });
+  }
+
+  function loop(){
+    if (connected && ws && ws.readyState === 1){
+      var p = buildPayload();
+      var now = performance.now();
+      if (p !== lastSig || now - lastSend > 120){
+        try { ws.send(p); } catch(err){}
+        lastSig = p; lastSend = now;
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---------- 连接 ---------- */
+  var pingTimer = null;
+  function connect(){
+    stat.textContent = '连接中…';
+    try { ws = new WebSocket(WS_URL); } catch(err){ setTimeout(connect, 1500); return; }
+
+    ws.onopen = function(){
+      connected = true;
+      dot.classList.add('on');
+      stat.textContent = '已连接';
+      splash.classList.add('hide');
+      lastSig = '';
+      pingTimer = setInterval(function(){
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type:'ping', t: Date.now() }));
+      }, 1000);
+    };
+    ws.onmessage = function(ev){
+      try {
+        var d = JSON.parse(ev.data);
+        if (d.type === 'pong'){ rtt = Date.now() - d.t; rttEl.textContent = rtt + ' ms'; }
+      } catch(err){}
+    };
+    ws.onclose = function(){
+      connected = false;
+      dot.classList.remove('on');
+      stat.textContent = '已断开';
+      rttEl.textContent = '';
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+      splash.classList.remove('hide');
+      splashMsg.textContent = '与 PC 的连接断开了，3 秒后自动重连…';
+      setTimeout(connect, 3000);
+    };
+    ws.onerror = function(){ /* onclose 会接着处理 */ };
+  }
+  connect();
+
+  /* ---------- 状态回显 & 失焦复位 ---------- */
+  setInterval(function(){
+    var list = Object.keys(state.buttons);
+    if (state.lt) list.push('LT');
+    if (state.rt) list.push('RT');
+    if (state.hat !== 'None') list.push('DP:' + state.hat);
+    echo.textContent = list.join(' ');
+  }, 100);
+
+  function releaseAll(){
+    state.lx = state.ly = state.rx = state.ry = 0;
+    state.lt = state.rt = 0;
+    state.buttons = {};
+    state.hat = 'None';
+    hatSet = {};
+    Array.prototype.forEach.call(document.querySelectorAll('.btn.on'), function(e){ e.classList.remove('on'); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hat].on'), function(e){ e.classList.remove('on'); });
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) releaseAll();
+  });
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+})();
+</script>
+</body>
+</html>

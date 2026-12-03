@@ -1,0 +1,57 @@
+12:45:14.685  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+12:45:17.868  虚拟手柄已创建 index=0
+12:45:18.872  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+12:45:18.947  监听 http://127.0.0.1:8765/
+12:45:24.492  GET /pad-handle.html -> 200 (15534 B)
+12:45:39.282  WS 连接来自 127.0.0.1:56111
+12:45:39.307  请求处理异常: Exception calling "AcceptWebSocketAsync" with "1" argument(s): "The value cannot be an empty string or composed entirely of whitespace. (Parameter 'subProtocol')"
+12:46:00.607  检测到 stop 文件
+12:46:00.611  === 清理 ===
+12:46:01.096  === 已退出 ===
+12:46:09.379  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+12:46:11.435  虚拟手柄已创建 index=0
+12:46:12.322  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+12:46:12.361  监听 http://127.0.0.1:8765/
+12:46:25.518  WS 连接来自 127.0.0.1:64735
+12:46:27.231  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (The remote party closed the WebSocket connection without completing the close handshake.)"
+12:46:45.125  GET /pad-handle.html -> 200 (15534 B)
+12:46:45.195  WS 连接来自 127.0.0.1:57732
+12:47:08.491  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:47:08.498  GET /favicon.ico -> 404
+12:47:08.503  GET /pad-handle.html -> 200 (15534 B)
+12:47:08.567  WS 连接来自 127.0.0.1:52825
+12:47:22.329  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (An internal WebSocket error occurred. Please see the innerException, if present, for more details. )"
+12:47:22.334  心跳: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0)  sig=0|0|0|0|0|0|0|None
+12:47:24.432  检测到 stop 文件
+12:47:24.434  === 清理 ===
+12:47:24.915  === 已退出 ===
+12:47:30.296  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+12:47:32.681  虚拟手柄已创建 index=0
+12:47:33.563  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+12:47:33.597  监听 http://127.0.0.1:8765/
+12:47:46.749  GET /pad-handle.html -> 200 (15534 B)
+12:47:46.992  WS 连接来自 127.0.0.1:58118
+12:47:52.289  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:47:52.298  GET /favicon.ico -> 404
+12:47:52.303  WS 连接来自 127.0.0.1:58535
+12:47:53.312  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:47:53.316  GET /favicon.ico -> 404
+12:47:55.498  WS 连接来自 127.0.0.1:62219
+12:47:56.502  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:47:56.506  WS 连接来自 127.0.0.1:51610
+12:47:57.528  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:48:00.493  WS 连接来自 127.0.0.1:52180
+12:48:01.505  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:48:01.508  WS 连接来自 127.0.0.1:55504
+12:48:02.526  请求处理异常: Exception calling "Wait" with "1" argument(s): "One or more errors occurred. (There is already one outstanding 'ReceiveAsync' call for this WebSocket instance. ReceiveAsync and SendAsync can be called simultaneously, but at most one outstanding operation for each of them is allowed at the same time.)"
+12:48:14.490  GET /pad-handle.html -> 200 (15534 B)
+12:48:17.828  WS 连接来自 127.0.0.1:52416
+12:48:34.957  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+12:48:34.959  检测到 stop 文件
+12:48:34.961  === 清理 ===
+12:48:35.439  === 已退出 ===
+12:48:40.461  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+12:48:43.058  虚拟手柄已创建 index=0
+12:48:43.937  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+12:48:43.967  监听 http://127.0.0.1:8765/
+12:48:44.167  WS 连接来自 127.0.0.1:65202

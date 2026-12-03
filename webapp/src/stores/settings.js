@@ -121,6 +121,25 @@ function normalizeSettings(s) {
      *  双口径：逻辑=TF_TL f= 帧号差分（引擎 tick 率，仅战斗期有数据）；
      *          画面=rAF 回调计数（呈现可调度率）。口径依据见 帧率优化.md §2.2。 */
     fpsShow: s.fpsShow === true,
+    /** ★ 泛技能按键绑定（系统设置「键位配置」）：
+     *  技能条 4 个槽位各绑一个键（触发对应泛技能）+ 一个「换组」键（翻页）。
+     *  默认：键盘 P1 = 1/2/3/4 + q(换组)，P2 = 7/8/9/0 + p(换组)。
+     *  手柄：右摇杆上下左右选槽位，R3 换组（手柄部分由 useGamepad.js 监听，
+     *  这里只存键盘侧的键位；手柄侧不落 settings —— 引擎侧的 [Joystick_PN]
+     *  已把 R3 映射成 'menu'/'d' 等动作，技能条直接复用）。
+     *  键名用 KeyboardEvent.code（'Digit1'/'KeyQ'），与 settingsLabels.js 同口径。 */
+    skillKeys: (function () {
+      const v = s.skillKeys || {};
+      const norm = (x, dflt) => (typeof x === 'string' && x ? x : dflt);
+      return {
+        p1: [norm(v.p1 && v.p1[0], 'Digit1'), norm(v.p1 && v.p1[1], 'Digit2'),
+             norm(v.p1 && v.p1[2], 'Digit3'), norm(v.p1 && v.p1[3], 'Digit4')],
+        p1Next: norm(v.p1Next, 'KeyQ'),
+        p2: [norm(v.p2 && v.p2[0], 'Digit7'), norm(v.p2 && v.p2[1], 'Digit8'),
+             norm(v.p2 && v.p2[2], 'Digit9'), norm(v.p2 && v.p2[3], 'Digit0')],
+        p2Next: norm(v.p2Next, 'KeyP'),
+      };
+    })(),
     /** ★ 手柄配置（系统设置「手柄」页）：
      *  on      = 是否启用手柄输入（默认开：引擎本就默认接槽位 0）
      *  p1Slot  = P1 用的手柄槽位（-1 = 不用手柄，用键盘）；null = 自动（第一个）
