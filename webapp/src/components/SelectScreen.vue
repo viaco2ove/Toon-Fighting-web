@@ -2,7 +2,7 @@
 // SelectScreen：三栏街机选人屏（旧 #select l.1202-1318 + renderSelect l.4285-4569）
 // DOM id 全保留（probe-select/probe-surv-progress 零改动）；渲染走响应式，
 // 交互（pick/phase/随机/翻页）从旧 IIFE 原样平移进本组件。
-import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useAppStore } from '../stores/app.js';
 import { useSelectStore, PAGE_SIZE } from '../stores/select.js';
 import { usePackStore } from '../stores/pack.js';
@@ -16,6 +16,9 @@ import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
 import { useImgSrcMap, resolveImgSrc } from '../composables/useImgSrc.js';
 import { padOn } from '../composables/usePadJoy.js';
 import { shared } from '../state/shared.js';
+import {
+  setFocusables, resetFocusNav, setCancelHandler, focusIndex,
+} from '../composables/useFocusNav.js';
 
 const app = useAppStore();
 const sel = useSelectStore();
@@ -49,13 +52,88 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true));
 
 // ---- 虚拟手柄的选人屏键位语义（usePadJoy 的 __tfPadSelPress 回调） ----
 // A=轻拳（确定） B/C=重拳（取消） START=开始流程（phase3 开打，其余阶段推进确认）
+// ★2026-12-03 PS4 式焦点导航：方向键在「操作按钮/参数」与「角色格子」间移动焦点，
+//   轻拳 = 轻拳确认当前焦点（先角色格子、再操作按钮），重拳 = 取消当前阶段/退出选人
 onMounted(() => {
   window.__tfPadSelPress = (act) => {
-    if (sp.on) { sp.cancel(); return; }
-    if (act === 'start') selectStart();
-    else if (act === 'a') lightPunch(sel.phase === 2 ? 2 : 1);
-    else if (act === 'b' || act === 'c') heavyPunch();
+    if (sp.on) { sp.cancel(); return true; }
+    if (act === 'start') { selectStart(); return true; }
+    if (act === 'a' || act === 'x') {
+      // 轻拳：焦点在角色格子 → 选人；焦点在按钮 → 点它
+      const ok = lightPunch(sel.phase === 2 ? 2 : 1);
+      if (ok) return true;
+      // 轻拳没选到人（没焦点）→ 激活焦点元素
+      const r = activateFocusedSafe();
+      return r;
+    }
+    if (act === 'b' || act === 'c' || act === 'y' || act === 'z') {
+      // 重拳：取消当前阶段（未锁定 → 取消选中角色）；再按 → 回主界面
+      const ok = heavyPunch();
+      if (ok) return true;
+      return false;
+    }
+    return false;
   };
+  // 重拳兜底：焦点导航系统的 cancel 处理器
+  setCancelHandler(() => {
+    if (sp.on) { sp.cancel(); return true; }
+    const ok = heavyPunch();
+    if (ok) return true;
+    // 选人屏取消 → 回主界面
+    app.screen = 'home';
+    return true;
+  });
+});
+
+/** 激活焦点元素（包一层，避免 SelectScreen 未装时抛错） */
+function activateFocusedSafe() {
+  try {
+    const el = document.querySelector('.tfnav-focus');
+    if (el) { el.click(); return true; }
+  } catch { /* 忽略 */ }
+  return false;
+}
+
+/* ===== 选人屏焦点网格 =====
+   行 0：顶部（菜单 / 模式页签 / 人数）
+   行 1：出场位 + 确认按钮
+   行 2：角色格子（.k）
+   行 3：底部（开打按钮）
+   列：同一行内从左到右 */
+function collectSelFocusables() {
+  const root = document.getElementById('select');
+  if (!root) return [];
+  const items = [];
+  const add = (el, group, row, col) => { if (el) items.push({ el, group, row, col }); };
+  // 顶部操作条
+  const menuBtn = root.querySelector('#btn-selmenu');
+  if (menuBtn) add(menuBtn, 'top', 0, 0);
+  root.querySelectorAll('.topbar .tb').forEach((b, i) => add(b, 'top', 0, i + 1));
+  root.querySelectorAll('.chip[data-n]').forEach((b, i) => add(b, 'top', 0, i + 10));
+  // 出场位（左右两栏）
+  root.querySelectorAll('.slot').forEach((s, i) => add(s, 'slots', 1, i));
+  // 确认/取消按钮
+  root.querySelectorAll('#btn-p1ok,#btn-p2ok,#btn-fight,#qbtn').forEach((b, i) => add(b, 'acts', 1, 50 + i));
+  // 角色格子（中间栏，网格：按视觉位置算行列）
+  const grid = root.querySelector('.stage') || root;
+  root.querySelectorAll('button.k').forEach((b) => {
+    const r = b.getBoundingClientRect();
+    const row = Math.round(r.top / 90);
+    const col = Math.round(r.left / 90);
+    add(b, 'chars', 2 + row, col);
+  });
+  return items;
+}
+
+async function refreshSelFocus() {
+  if (app.screen !== 'select') return;
+  await nextTick();
+  setFocusables('select', collectSelFocusables(), true);
+}
+
+// 角色池/阶段变化 → 焦点网格要重建（格子 DOM 会变）
+watch(() => [sel.pool.length, sel.phase, sel.activeSlot, sel.teamSize], async () => {
+  if (app.screen === 'select') await refreshSelFocus();
 });
 
 // ---- toast（旧 selToast） ----
@@ -165,7 +243,7 @@ function prefetchSelected(includeP2) {
 function lightPunch(s) {
   if (s === 1) {
     if (sel.phase === 1) {
-      if (!sel.filled(1)) { selToast('我方还没有选人，先在中间名单里挑一个'); return; }
+      if (!sel.filled(1)) { selToast('我方还没有选人，先在中间名单里挑一个'); return false; }
       sel.phase = sel.mode === 'survival' ? 3 : 2;
       sel.activeSlot = sel.mode === 'survival' ? 'p1-0' : 'p2-0';
       sel.randSlots = []; sel.page = 0; sel.pageLock = false;
@@ -175,15 +253,16 @@ function lightPunch(s) {
       sel.phase = 1; sel.activeSlot = 'p1-0'; sel.randSlots = []; sel.page = 0; sel.pageLock = false;
       selToast('已取消确定，回到我方继续选人');
     }
-    return;
+    return true;
   }
   if (sel.phase === 2) {
-    if (!sel.filled(2)) { selToast('对手还没选人，先在中间名单里挑一个'); return; }
+    if (!sel.filled(2)) { selToast('对手还没选人，先在中间名单里挑一个'); return false; }
     sel.phase = 3;
     selToast('双方已确定，按【开始】开打');
     prefetchSelected(true);
-  } else if (sel.phase < 2) selToast('先确定我方队员');
-  else selToast('已确定，重拳（B）可以取消确定');
+  } else if (sel.phase < 2) { selToast('先确定我方队员'); return false; }
+  else { selToast('已确定，重拳（B）可以取消确定'); return false; }
+  return true;
 }
 
 function onFight() {
@@ -197,14 +276,14 @@ function heavyPunch() {
   if (sel.phase >= 2) {
     sel.phase = 1; sel.activeSlot = 'p1-0'; sel.randSlots = []; sel.page = 0; sel.pageLock = false;
     selToast('重拳：已取消确定，回到我方选人');
-    return;
+    return true;
   }
   const s = sel.sideNumOf;
   const pre = s === 1 ? 'p1' : 'p2';
   const arr = sel.slots[pre];
   let last = -1;
   for (let i = 0; i < sel.teamSize; i++) if (arr[i]) last = i;
-  if (last < 0) { selToast('已选人列表是空的，没有可取消的角色'); return; }
+  if (last < 0) { selToast('已选人列表是空的，没有可取消的角色'); return false; }
   const who = arr[last];
   arr[last] = null;
   const ri = sel.randSlots.indexOf(s + ':' + last);
@@ -212,6 +291,7 @@ function heavyPunch() {
   sel.activeSlot = pre + '-' + last;
   const we = poolByKey(who);
   selToast('重拳：取消最后一位（' + (we ? we.r : '随机位') + '）');
+  return true;
 }
 
 // START 的选人屏语义 = 开始流程（旧 l.4692 selectStart）：

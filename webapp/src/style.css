@@ -1062,6 +1062,34 @@
   .krow button.listen{border-color:var(--gold);color:var(--gold);animation:bl .8s infinite}
   .krow button.dup{border-color:var(--hot);color:#ffb4ad}
   @keyframes bl{50%{opacity:.45}}
+  /* ---------- PS4 式焦点导航（摇杆/方向键导航的高亮） ---------- */
+  .tfnav-focus{outline:3px solid var(--gold)!important;outline-offset:2px;
+    box-shadow:0 0 0 3px rgba(255,194,51,.28), 0 0 18px rgba(255,194,51,.35)!important;
+    border-radius:8px;position:relative;z-index:3}
+  .tfnav-focus::after{content:'';position:absolute;inset:-6px;border-radius:12px;
+    border:1px dashed rgba(255,194,51,.55);pointer-events:none}
+  /* 焦点在滑块/输入框上时用内描边（outline 在某些控件上被裁） */
+  input.tfnav-focus,select.tfnav-focus{outline-offset:1px}
+  /* 导航模式（主界面/选人/设置）：虚拟手柄位置微调，别挡住内容 */
+  #pad.navmode{opacity:.96}
+  /* 焦点高亮在触屏上要够明显 */
+  @media (pointer:coarse){.tfnav-focus{outline-width:4px}}
+  /* ---------- 手柄配置区（系统设置 → 手柄） ---------- */
+  #pad-devices{margin-top:4px}
+  .pad-dev{background:#10141f;border:1px solid #1e2534;border-radius:8px;padding:10px 12px;margin:8px 0}
+  .pad-dev .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:#c3ccd9}
+  .pad-dev .hd b{color:var(--txt);font-size:14px}
+  .pad-dev .tag{font-size:11px;padding:2px 7px;border-radius:999px;background:#1a2130;border:1px solid #2a3346;color:#8d99ab}
+  .pad-dev .tag.std{background:rgba(0,229,255,.1);border-color:#0e6b7a;color:var(--cyan)}
+  .pad-dev .live{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .pad-dev .live .lb{font-size:11px;color:#6f7b8d;margin-right:2px}
+  .pad-dev .live .lv{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#1a2130;border:1px solid #2a3346;color:#8d99ab}
+  .pad-dev .live .lv.on{background:rgba(255,194,51,.16);border-color:var(--gold);color:var(--gold);font-weight:700}
+  .pad-dev .live .lv.none{background:none;border:none;color:#59637a}
+  .pad-dev-empty{background:#10141f;border:1px dashed #2a3346;border-radius:8px;padding:14px 16px;margin:8px 0}
+  .pad-dev-empty .t{font-size:14px;font-weight:800;color:#ffb4ad;margin-bottom:6px}
+  .pad-dev-empty .d{font-size:12px;color:#6f7b8d;line-height:1.9}
+  .pad-dev-empty code{background:#1a2130;border:1px solid #2a3346;border-radius:4px;padding:1px 5px;color:var(--cyan);font-size:11.5px}
   .presetrow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   @media (max-width:720px){.presetrow{grid-template-columns:1fr}}
   .preset{cursor:pointer;text-align:left;padding:14px 16px;border-radius:10px;font-family:inherit;color:var(--txt);

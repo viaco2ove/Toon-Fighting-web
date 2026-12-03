@@ -41,6 +41,35 @@ export const KEY_ACTIONS = [
   ['start', '确认 / Start'], ['d', '辅助键 D'], ['w', '辅助键 W'],
 ];
 
+/** ★ 手柄可配置的动作（对应引擎 [Joystick_PN] 段的键名 + 配置名）
+ *  键名 = settings.keys 里的同一套（up/down/left/right/a/b/c/x/y/z/start/d/w），
+ *  另加 menu（引擎的 bM，对应 HOME/GUIDE 键）。 */
+export const PAD_ACTIONS = [
+  ['up', '上移'], ['down', '下移'], ['left', '左移'], ['right', '右移'],
+  ['a', '轻拳 A'], ['b', '中拳 B'], ['c', '重拳 C'],
+  ['x', 'X 攻击'], ['y', 'Y 攻击'], ['z', 'Z 攻击'],
+  ['start', '确认 / Start'], ['d', '辅助键 D'], ['w', '辅助键 W'],
+  ['menu', '菜单'],
+];
+
+/** ★ 手柄默认按键（Xbox 布局，引擎 SDL 槽名）：
+ *   方向 = 左摇杆（LS_Y-/LS_Y+/LS_X-/LS_X+）
+ *   拳   = 面键下/右/上（A / B / Y）—— MUGEN 的 A/B/C = 轻/中/重拳
+ *   攻击 = 面键左(X) + 肩键(LB/RB) —— MUGEN 的 X/Y/Z = 三个特殊攻击
+ *   辅助 = 十字键下/上（DP_D / DP_U）；确认 = START；菜单 = HOME
+ *  引擎语义（input.go handleAxisBtn）：LS_Y- = 上、LS_Y+ = 下、LS_X- = 左、LS_X+ = 右。
+ *  ⚠ 扳机 LT/RT 在引擎里是「轴当按钮」（索引 19/20，读 axes[4]/[5] 过阈值），
+ *    浏览器 standard mapping 下它们是 btn6/btn7 的 value → 引擎转成 axes[4]/[5]
+ *    （input_js.go pollGamepads）→ 用 LT/RT 做键位是可行的，但阈值行为与数字键不同，
+ *    故默认映射里辅助键用十字键（纯数字键，最稳）。 */
+export const DEFAULT_PAD_MAP = {
+  up: 'LS_Y-', down: 'LS_Y+', left: 'LS_X-', right: 'LS_X+',
+  a: 'A', b: 'B', c: 'Y',
+  x: 'X', y: 'LB', z: 'RB',
+  start: 'START', d: 'DP_D', w: 'DP_U',
+  menu: 'HOME',
+};
+
 function normalizeSettings(s) {
   s = s || {};
   const d = DEFAULT_KEYS();
@@ -92,6 +121,35 @@ function normalizeSettings(s) {
      *  双口径：逻辑=TF_TL f= 帧号差分（引擎 tick 率，仅战斗期有数据）；
      *          画面=rAF 回调计数（呈现可调度率）。口径依据见 帧率优化.md §2.2。 */
     fpsShow: s.fpsShow === true,
+    /** ★ 手柄配置（系统设置「手柄」页）：
+     *  on      = 是否启用手柄输入（默认开：引擎本就默认接槽位 0）
+     *  p1Slot  = P1 用的手柄槽位（-1 = 不用手柄，用键盘）；null = 自动（第一个）
+     *  p2Slot  = P2 用的手柄槽位
+     *  mapP1/P2 = 每玩家 14 个动作的手柄按钮名（引擎 SDL 槽名，如 'A'/'DP_U'/'LS_X-'）。
+     *             null = 用默认映射（DEFAULT_PAD_MAP）。
+     *  引擎侧：user-config.ini 的 [Joystick_PN] 段（config.go:433 joystickConfig
+     *  → input.go:239 GetJoystickState）。没写该段时引擎兜底 Joy=i-1 但按键名全空
+     *  → 所有攻击键都落到 A 键（必须在 config 里显式给映射）。 */
+    gamepad: (function () {
+      const v = s.gamepad || {};
+      const slot = (x, dflt) => (x === -1 ? -1 : (Number.isInteger(Number(x)) && Number(x) >= 0 ? Number(x) : dflt));
+      const mapOf = (m) => {
+        if (!m || typeof m !== 'object') return null;
+        const out = {};
+        for (const k of PAD_ACTIONS) {
+          const val = m[k];
+          if (typeof val === 'string' && val) out[k] = val;
+        }
+        return Object.keys(out).length ? out : null;
+      };
+      return {
+        on: v.on !== false,
+        p1Slot: slot(v.p1Slot, -1),
+        p2Slot: slot(v.p2Slot, -1),
+        mapP1: mapOf(v.mapP1),
+        mapP2: mapOf(v.mapP2),
+      };
+    })(),
     aiProfile: (function () {
       const d = { 1: null, 3: null, 6: null, 8: null };
       const src = s.aiProfile || {};
@@ -154,6 +212,41 @@ export const useSettingsStore = defineStore('settings', {
       this.aiProfile = { 1: null, 3: null, 6: null, 8: null };
       this.save();
     },
+    /** ★ 手柄 → user-config.ini 的 [Joystick_PN] 段（引擎原生支持，无需改引擎）
+     *  引擎侧：config.go:433 读 joystick_pN 段 → sys.joystickConfig[N]
+     *           input.go:239 GetJoystickState 按 bA/bB/... 取按钮
+     *  段格式（键名必须是引擎的 SDL 槽名，见 useGamepad.js 的 BROWSER_TO_ENGINE_BTN）：
+     *    [Joystick_P1]
+     *    Joystick = 0        ← 手柄槽位（浏览器 getGamepads 的 index）
+     *    up = LS_Y-          ← 方向用摇杆轴
+     *    a = A  b = B  c = Y  x = X  y = RB  z = LB
+     *    start = START  d = DP_D  w = DP_U  menu = HOME
+     *  槽位 = -1 表示该玩家不用手柄（引擎跳过）。
+     *  没写该段时引擎兜底 Joy=i-1 但按键名全空 → 所有攻击键都落到 A 键，
+     *  所以只要手柄启用就必须显式写映射。 */
+    buildJoystickSections() {
+      if (!this.gamepad || this.gamepad.on === false) return [];
+      const out = [];
+      const sec = (playerNo, slot, custom) => {
+        if (slot < 0) return;
+        const m = Object.assign({}, DEFAULT_PAD_MAP, custom || {});
+        const lines = ['[Joystick_P' + playerNo + ']', 'Joystick = ' + slot];
+        // 引擎段的键名：up/down/left/right/a/b/c/x/y/z/start/d/w/menu
+        const KEYS = [
+          ['up', 'up'], ['down', 'down'], ['left', 'left'], ['right', 'right'],
+          ['a', 'a'], ['b', 'b'], ['c', 'c'],
+          ['x', 'x'], ['y', 'y'], ['z', 'z'],
+          ['start', 'start'], ['d', 'd'], ['w', 'w'], ['menu', 'menu'],
+        ];
+        for (const [act, iniKey] of KEYS) {
+          if (m[act]) lines.push(iniKey + ' = ' + m[act]);
+        }
+        out.push(lines.join('\n'));
+      };
+      sec(1, this.gamepad.p1Slot, this.gamepad.mapP1);
+      sec(2, this.gamepad.p2Slot, this.gamepad.mapP2);
+      return out;
+    },
     /** user-config.ini（只含覆盖项；引擎 first-wins 叠在内置默认下）——口径同旧 l.3194-3227 */
     buildConfigIni() {
       const r = this.effectiveRes;
@@ -187,7 +280,17 @@ export const useSettingsStore = defineStore('settings', {
         '',
         keysSection('p2'),
         '',
+        // ★ 手柄段（引擎原生支持；没写则攻击键全落到 A 键）
+        ...this.buildJoystickSections().map((s) => s + '\n'),
       ].join('\n');
+    },
+    /** 恢复手柄默认按键映射（清掉用户自定义） */
+    resetPadMap(player) {
+      const g = this.gamepad;
+      if (player === 1) g.mapP1 = null;
+      else if (player === 2) g.mapP2 = null;
+      else { g.mapP1 = null; g.mapP2 = null; }
+      this.save();
     },
   },
 });

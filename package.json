@@ -1,6 +1,6 @@
 {
   "name": "toon-fighting-web",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "对接 toonflow-game-app 后端(ver:1.0.37)，实现ai 化的格斗游戏终端。Vue 版（v2 起为 webapp/ Vite 工程）",
   "main": "ff-decode.js",
   "scripts": {

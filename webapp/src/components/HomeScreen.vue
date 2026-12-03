@@ -1,15 +1,58 @@
 <script setup>
 // 主界面（旧 #home，l.1160-1199）：id 全保留，probe-home 零改动。
 // 文案数据接 packStore/connStore —— 探针读的是 DOM 文本，必须响应式回填。
-import { computed } from 'vue';
+import { computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useAppStore } from '../stores/app.js';
 import { usePackStore } from '../stores/pack.js';
 import { useConnStore } from '../stores/conn.js';
+import { setFocusables, resetFocusNav, setCancelHandler } from '../composables/useFocusNav.js';
 
 const emit = defineEmits(['open-story', 'open-pack-pick', 'open-bind', 'mode', 'open-settings']);
 const app = useAppStore();
 const pack = usePackStore();
 const conn = useConnStore();
+
+/* ===== PS4 式焦点导航（2026-12-03 用户需求）=====
+   摇杆推上/下 = 在主界面各操作块之间移动焦点
+   推左/右     = 同一块内左右移动（块内多按钮时）
+   轻拳(A/X)   = 确定（点击焦点元素）
+   重拳(B/C)   = 取消（主界面无处可退 → 无操作） */
+
+/** 主界面可聚焦项：分组 = 视觉卡片，行 = 卡片内顺序 */
+function collectFocusables() {
+  const root = document.getElementById('home');
+  if (!root) return [];
+  const items = [];
+  const add = (el, group, row, col) => {
+    if (el) items.push({ el, group, row, col });
+  };
+  // 卡片 1：当前故事
+  add(root.querySelector('#home-story'), 'story', 0, 0);
+  // 卡片 2：资产集
+  add(root.querySelector('#home-pack-pick'), 'pack', 0, 0);
+  // 卡片 3：角色实体绑定
+  add(root.querySelector('#home-bind'), 'bind', 0, 0);
+  // 卡片 4：四个模式按钮（同一行，横向排列）
+  const btns = root.querySelectorAll('.btns .modebtn');
+  btns.forEach((b, i) => add(b, 'modes', 0, i));
+  return items;
+}
+
+function refreshHomeFocus() {
+  if (app.screen !== 'home') return;
+  setFocusables('home', collectFocusables(), true);
+}
+
+onMounted(async () => {
+  await nextTick();
+  refreshHomeFocus();
+  setCancelHandler(() => false); // 主界面无处可退
+});
+watch(() => app.screen, async (s) => {
+  if (s === 'home') { await nextTick(); refreshHomeFocus(); }
+  else resetFocusNav();
+});
+onBeforeUnmount(() => resetFocusNav());
 
 const storyName = computed(() => {
   if (conn.sessionId && conn.storyName) {

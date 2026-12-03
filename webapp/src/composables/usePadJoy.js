@@ -5,6 +5,9 @@ import { useSettingsStore } from '../stores/settings.js';
 import { useAppStore } from '../stores/app.js';
 import { CODE2INI } from './settingsLabels.js';
 import { setEngineStarted } from './useCombatBridge.js';
+import {
+  navDirection, activateFocused, cancelFocused, focusEnabled, focusIndex,
+} from './useFocusNav.js';
 
 const INI2CODE = (() => {
   const m = {};
@@ -56,11 +59,19 @@ export function applyPad() {
   const selOn = !engineStartedFlag && selEl && selEl.classList.contains('on');
   const homeEl = document.getElementById('home');
   const storyEl = document.getElementById('story');
+  const setEl = document.getElementById('settings');
+  // ★主界面/设置页/故事页也要虚拟手柄（PS4 式导航）——2026-12-03 用户需求
+  const navScreen = (homeEl && homeEl.classList.contains('on'))
+    || (storyEl && storyEl.classList.contains('on'))
+    || (setEl && setEl.classList.contains('on'));
   const outside = (homeEl && homeEl.classList.contains('on'))
     || (storyEl && storyEl.classList.contains('on'));
   const inBattle = engineStartedFlag && !outside;
+  // 主界面/选人/设置：手柄常驻（按设置里的虚拟手柄档位）；战斗：照旧
+  const showNavPad = !engineStartedFlag && (selOn || navScreen) && padVisible();
   padEl.classList.toggle('selmode', selOn);
-  padEl.classList.toggle('on', selOn ? selPadOn : (inBattle && padVisible() && st.battle.padui));
+  padEl.classList.toggle('navmode', showNavPad);
+  padEl.classList.toggle('on', selOn ? selPadOn : (showNavPad || (inBattle && padVisible() && st.battle.padui)));
   // 技能条显隐（旧 l.3683 口径：战斗中 + 手柄 UI 开 + 该角色有招式才显示）
   const skillsEl = document.getElementById('skills');
   if (skillsEl) {
@@ -109,6 +120,26 @@ export function installPad() {
   }
   for (const btn of padEl.querySelectorAll('button[data-act]')) {
     btn.addEventListener('pointerdown', (e) => {
+      // ★导航模式（主界面/选人/设置）：轻拳=确定（激活焦点），重拳=取消（返回）
+      //   焦点由各屏通过 setFocusables() 注册
+      if (!engineStartedFlag && navMode()) {
+        e.preventDefault();
+        btn.classList.add('pressed');
+        setTimeout(() => btn.classList.remove('pressed'), 180);
+        const act = btn.dataset.act;
+        if (act === 'a' || act === 'x') {
+          // 轻拳 = 确定 → 优先走选人屏自己的语义（选角色），否则激活焦点元素
+          if (!(window.__tfPadSelPress && window.__tfPadSelPress(act) === true)) {
+            activateFocused();
+          }
+        } else if (act === 'b' || act === 'c' || act === 'y' || act === 'z') {
+          // 重拳 = 取消
+          if (!(window.__tfPadSelPress && window.__tfPadSelPress(act) === true)) {
+            cancelFocused();
+          }
+        }
+        return;
+      }
       if (!engineStartedFlag && selEl && selEl.classList.contains('on')) {
         e.preventDefault();
         btn.classList.add('pressed');
@@ -137,6 +168,8 @@ export function installPad() {
   }
 
   // 摇杆：拖动 → 八方向键注入
+  // ★非战斗屏（主界面/选人/设置）：推方向 = 焦点导航（PS4 式），不注入方向键；
+  //   战斗中：照旧注入方向键给引擎。
   const joyEl = document.getElementById('joy');
   const stickEl = document.getElementById('stick');
   const joyDirEl = document.getElementById('joydir');
@@ -144,7 +177,23 @@ export function installPad() {
   const JOY_ACTS = ['up', 'down', 'left', 'right'];
   const JOY_LBL = { up: '↑', down: '↓', left: '←', right: '→' };
   const joyDown = {};
+  /** 导航模式下已触发过的方向（防止长推连发，按边沿触发） */
+  const navFired = {};
+
+  /** 当前是否处于「导航模式」（非战斗 + 有可聚焦元素） */
+  function navMode() {
+    return !engineStartedFlag && focusEnabled();
+  }
+
   function joyKey(act, down) {
+    if (navMode()) {
+      // 导航模式：方向「边沿」触发一次导航（不看 joyDown 的记忆状态——
+      //   战斗→菜单切换时 joyDown 可能残留 true，会把第一次推送吃掉）
+      if (down && !navFired[act]) { navFired[act] = true; navDirection(act); }
+      if (!down) navFired[act] = false;
+      joyDown[act] = !!down;
+      return;
+    }
     if (!!joyDown[act] === !!down) return;
     joyDown[act] = !!down;
     if (!engineStartedFlag) return;
@@ -177,7 +226,11 @@ export function installPad() {
     for (const act of JOY_ACTS) joyKey(act, false);
   }
   joyEl.addEventListener('pointerdown', (e) => {
-    if (!engineStartedFlag && !(selEl && selEl.classList.contains('on'))) return;
+    // ★导航模式（主界面/选人/设置）：只要有可聚焦元素就能用摇杆导航
+    if (!engineStartedFlag && !navMode()) {
+      // 选人屏保留旧逻辑（摇杆推方向注入）
+      if (!(selEl && selEl.classList.contains('on'))) return;
+    }
     e.preventDefault();
     try { joyEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     joyEl.classList.add('grabbing');

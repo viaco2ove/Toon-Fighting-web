@@ -1,13 +1,20 @@
 <script setup>
 // SettingsScreen：系统设置 6 页签（旧 #settings l.1393-1564 + 接线 l.3229-3405）
 // 键位捕获/性能档/音量走 settingsStore（响应式）；id 全保留（probe-story-settings 零改动）
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { useSettingsStore, PERF_PRESETS, RES_CHOICES, KEY_ACTIONS } from '../stores/settings.js';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
+import { useSettingsStore, PERF_PRESETS, RES_CHOICES, KEY_ACTIONS, PAD_ACTIONS, DEFAULT_PAD_MAP } from '../stores/settings.js';
 import { useConnStore } from '../stores/conn.js';
 import { CODE2INI, tokenLabel } from '../composables/settingsLabels.js';
+import {
+  gamepadState, startGamepadWatch, stopGamepadWatch, padDisplayName,
+  BROWSER_BTN_NAMES, ENGINE_TO_BROWSER_BTN,
+} from '../composables/useGamepad.js';
+import {
+  setFocusables, resetFocusNav, setCancelHandler,
+} from '../composables/useFocusNav.js';
 
-defineProps({ on: Boolean });
-defineEmits(['back']);
+const props = defineProps({ on: Boolean });
+const emit = defineEmits(['back']);
 
 const st = useSettingsStore();
 const conn = useConnStore();
@@ -24,7 +31,7 @@ const webVersion = (typeof import.meta !== 'undefined' && import.meta.env && imp
 const appVersion = computed(() => (conn.on && conn.backendVersion ? conn.backendVersion : ''));
 
 const tabs = [
-  ['keys', '键位配置'], ['perf', '性能配置'], ['personal', '个性化配置'],
+  ['keys', '键位配置'], ['pad', '手柄'], ['perf', '性能配置'], ['personal', '个性化配置'],
   ['battle', '战斗开场'], ['gameplay', '游戏玩法'], ['account', '账号与服务器'], ['mcp', 'MCP 服务'],
 ];
 
@@ -86,8 +93,168 @@ function onKeydown(e) {
   capturing.value = null;
   st.save();
 }
+
+/* ================= ★ 手柄配置（系统设置 → 手柄） =================
+   浏览器 Gamepad API 是惰性枚举：手柄插着不动时 getGamepads() 全 null，
+   动一下摇杆/按任意键才出现（2026-12-03 真机实测）→ 必须提示用户动一下。 */
+
+// 当前正在录制的目标：{ player: 1|2, act: 'a'|'up'|... }
+const padCapturing = ref(null);
+// 录制时收到的手柄输入（由 watch 回调写入）
+const padCaptureHit = ref(null);
+
+function startPadCapture(player, act) {
+  padCapturing.value = { player, act };
+  padCaptureHit.value = null;
+}
+
+/** 某玩家当前生效的手柄映射（默认 + 用户自定义） */
+function padMapOf(player) {
+  const custom = player === 1 ? st.gamepad.mapP1 : st.gamepad.mapP2;
+  return Object.assign({}, DEFAULT_PAD_MAP, custom || {});
+}
+
+/** 按钮名 → 显示文本 */
+function padBtnLabel(engineName) {
+  if (!engineName) return '未设置';
+  const bi = ENGINE_TO_BROWSER_BTN[engineName];
+  if (bi !== undefined) return BROWSER_BTN_NAMES[bi] || engineName;
+  // 轴当按钮：LS_X- / LS_Y+ / LT / RT …
+  const AX = {
+    'LS_X-': '左摇杆←', 'LS_X+': '左摇杆→', 'LS_Y-': '左摇杆↑', 'LS_Y+': '左摇杆↓',
+    'RS_X-': '右摇杆←', 'RS_X+': '右摇杆→', 'RS_Y-': '右摇杆↑', 'RS_Y+': '右摇杆↓',
+    'LT': '左扳机', 'RT': '右扳机',
+  };
+  return AX[engineName] || engineName;
+}
+
+/** 实时按键高亮：某设备当前按下的按钮名集合 */
+function padLiveNames(idx) {
+  const live = gamepadState.live[idx];
+  if (!live) return [];
+  const names = [];
+  live.buttons.forEach((on, i) => {
+    if (on) names.push(BROWSER_BTN_NAMES[i] || ('btn' + i));
+  });
+  live.axes.forEach((v, i) => {
+    if (Math.abs(v) > 0.5) names.push(['左摇杆X', '左摇杆Y', '右摇杆X', '右摇杆Y'][i] || ('轴' + i));
+  });
+  return names;
+}
+
+/** 录制命中回调（watch 每 100ms 调一次） */
+function onPadInput(ev) {
+  if (!padCapturing.value) return;
+  if (!ev || !ev.name) return;
+  const { player, act } = padCapturing.value;
+  const g = st.gamepad;
+  const key = player === 1 ? 'mapP1' : 'mapP2';
+  const m = Object.assign({}, padMapOf(player));
+  m[act] = ev.name;
+  g[key] = m;
+  st.save();
+  padCapturing.value = null;
+  padCaptureHit.value = { player, act, name: ev.name };
+  setTimeout(() => { padCaptureHit.value = null; }, 2000);
+}
+
+// watch 回调接线：把「刚按下」的事件喂给录制器
+let padWatchTimer = null;
+function ensurePadWatch() {
+  if (padWatchTimer) return;
+  startGamepadWatch();
+  padWatchTimer = setInterval(() => {
+    if (padCapturing.value && gamepadState.lastInput) onPadInput(gamepadState.lastInput);
+  }, 100);
+}
+
+/* ===== PS4 式焦点导航（设置页）=====
+   方向 = 在当前页签的可操作元素间移动
+   左右 = 滑块/数字框调值、下拉切项、checkbox 勾选
+   轻拳 = 确定（点按钮）
+   重拳 = 取消（关设置页回主界面） */
+
+/** 收集当前页签的可聚焦元素 */
+function collectSettingsFocusables() {
+  const pane = document.querySelector('#settings .stpane.on');
+  if (!pane) return [];
+  const items = [];
+  let row = 0;
+  pane.querySelectorAll('.setting-line, .keygrid, .btns, #pad-devices').forEach((block) => {
+    const group = 'g' + row;
+    let col = 0;
+    block.querySelectorAll('select, input, button').forEach((el) => {
+      if (el.disabled) return;
+      const tag = el.tagName.toLowerCase();
+      let adjust = null;
+      if (tag === 'input') {
+        const ty = (el.getAttribute('type') || 'text').toLowerCase();
+        if (ty === 'range') {
+          adjust = {
+            kind: 'range', min: Number(el.min || 0), max: Number(el.max || 100),
+            step: Number(el.step || 1),
+            get: () => Number(el.value),
+            set: (v) => {
+              el.value = String(v);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            },
+          };
+        } else if (ty === 'number') {
+          adjust = {
+            kind: 'number', min: Number(el.min || 0), max: Number(el.max || 100),
+            step: Number(el.step || 1),
+            get: () => Number(el.value),
+            set: (v) => {
+              el.value = String(v);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              el.dispatchEvent(new Event('change', { bubbles: true }));
+            },
+          };
+        } else if (ty === 'checkbox') {
+          adjust = {
+            kind: 'checkbox',
+            get: () => el.checked,
+            set: (v) => { el.checked = !!v; el.dispatchEvent(new Event('change', { bubbles: true })); },
+          };
+        }
+      } else if (tag === 'select') {
+        adjust = {
+          kind: 'select',
+          options: Array.from(el.options).map((o) => o.value),
+          get: () => el.value,
+          set: (v) => { el.value = String(v); el.dispatchEvent(new Event('change', { bubbles: true })); },
+        };
+      }
+      items.push({ el, group, row, col: col++, adjust });
+    });
+    row++;
+  });
+  return items;
+}
+
+async function refreshSettingsFocus() {
+  await nextTick();
+  setFocusables('settings', collectSettingsFocusables(), true);
+}
+
+// 页签切换 → 焦点网格重建
+watch(() => tab, async () => { await refreshSettingsFocus(); });
+// 设置页显示 → 重建
+watch(() => props.on, async (v) => { if (v) { await nextTick(); refreshSettingsFocus(); } });
+
+// 重拳 = 取消 → 关设置页回主界面
+setCancelHandler(() => {
+  const el = document.getElementById('settings');
+  if (el && el.classList.contains('on')) {
+    emit('back');
+    return true;
+  }
+  return false;
+});
 onMounted(async () => {
   document.addEventListener('keydown', onKeydown, true);
+  ensurePadWatch();
   try { serverUrl.value = localStorage.getItem('toonfight:server-v1') || ''; } catch (e) { /* 私密模式 */ }
   // 原生 APK：若本地未存但原生 MCP 配置里已有 backendUrl，回填到输入框
   try {
@@ -221,6 +388,92 @@ function logoutHint() {
         <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin-top:12px">
           渲染分辨率越低，同一台机器帧率越高。默认按「最佳性能」启动：640×480 + 像素锐利渲染，
           老机器 / 内嵌浏览器也能跑满帧。画质档适合独显 + 独立浏览器全屏。</div>
+      </div>
+
+      <div class="stpane" :class="{ on: tab === 'pad' }" id="pane-pad">
+        <div class="pane-title">已连接的手柄</div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">启用手柄</label>
+          <input type="checkbox" id="st-padon" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.gamepad.on" @change="st.gamepad.on = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">关闭后手柄输入被忽略（只用键盘）。开启后需要手柄已连接并在下方指定归属</span>
+        </div>
+        <div id="pad-devices">
+          <div v-if="!gamepadState.devices.length" class="pad-dev-empty">
+            <div class="t">未检测到手柄</div>
+            <div class="d" v-if="!gamepadState.everSeen">
+              请确认手柄已插好；<b>然后动一下摇杆或按任意按键</b>（浏览器对手柄是「惰性枚举」，
+              不操作就检测不到，这是浏览器的机制不是故障）。<br>
+              若仍检测不到：Windows 需 GameInput 服务运行（管理员 PowerShell 执行
+              <code>Start-Service GameInputSvc</code>）。
+            </div>
+            <div class="d" v-else>手柄曾被检测到但现在不可见 —— 可能被拔掉，或被别的程序独占。</div>
+          </div>
+          <div v-for="d in gamepadState.devices" :key="d.index" class="pad-dev">
+            <div class="hd">
+              <b>{{ padDisplayName(d) }}</b>
+              <span class="tag" :class="{ std: d.mapping === 'standard' }">{{ d.mapping === 'standard' ? '标准映射' : '非标准映射' }}</span>
+              <span class="tag">槽位 {{ d.index }}</span>
+              <span class="tag">{{ d.buttonCount }} 键 / {{ d.axisCount }} 轴</span>
+              <span class="tag" v-if="d.hasRumble">支持震动</span>
+            </div>
+            <div class="live">
+              <span class="lb">实时输入</span>
+              <span v-if="!padLiveNames(d.index).length" class="lv none">（无 —— 动一下手柄）</span>
+              <span v-for="n in padLiveNames(d.index)" :key="n" class="lv on">{{ n }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pane-title" style="margin-top:16px">玩家归属</div>
+        <div class="setting-line"><label>P1 使用</label>
+          <select id="st-p1pad" :value="String(st.gamepad.p1Slot)"
+            @change="st.gamepad.p1Slot = Number($event.target.value); st.save()">
+            <option value="-1">不用手柄（键盘 P1）</option>
+            <option v-for="d in gamepadState.devices" :key="'p1' + d.index" :value="String(d.index)">
+              {{ padDisplayName(d) }}（槽位 {{ d.index }}）</option>
+          </select></div>
+        <div class="setting-line"><label>P2 使用</label>
+          <select id="st-p2pad" :value="String(st.gamepad.p2Slot)"
+            @change="st.gamepad.p2Slot = Number($event.target.value); st.save()">
+            <option value="-1">不用手柄（键盘 P2）</option>
+            <option v-for="d in gamepadState.devices" :key="'p2' + d.index" :value="String(d.index)">
+              {{ padDisplayName(d) }}（槽位 {{ d.index }}）</option>
+          </select></div>
+
+        <div class="pane-title" style="margin-top:16px">按键映射</div>
+        <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin:0 0 8px">
+          点「录制」再按手柄上的键即可改绑；方向默认用左摇杆，拳默认用面键，攻击默认用肩键。
+          <b>改完在下一局生效</b>（手柄配置在开打时写入引擎配置）。</div>
+        <div class="pane-title" style="font-size:13px;margin:10px 0 6px">P1</div>
+        <div class="keygrid" id="padgrid-p1">
+          <div v-for="[act, label] in PAD_ACTIONS" :key="'p1' + act" class="krow">
+            <span>P1 {{ label }}</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 1 && padCapturing.act === act }"
+              @click="startPadCapture(1, act)">
+              {{ padCapturing && padCapturing.player === 1 && padCapturing.act === act ? '按手柄键…' : padBtnLabel(padMapOf(1)[act]) }}</button>
+          </div>
+        </div>
+        <div class="pane-title" style="font-size:13px;margin:14px 0 6px">P2</div>
+        <div class="keygrid" id="padgrid-p2">
+          <div v-for="[act, label] in PAD_ACTIONS" :key="'p2' + act" class="krow">
+            <span>P2 {{ label }}</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 2 && padCapturing.act === act }"
+              @click="startPadCapture(2, act)">
+              {{ padCapturing && padCapturing.player === 2 && padCapturing.act === act ? '按手柄键…' : padBtnLabel(padMapOf(2)[act]) }}</button>
+          </div>
+        </div>
+        <div class="btns" style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+          <button id="st-pad-reset1" class="primary" style="flex:1;padding:10px 0;font-weight:900"
+            @click="st.resetPadMap(1)">恢复 P1 默认</button>
+          <button id="st-pad-reset2" class="primary" style="flex:1;padding:10px 0;font-weight:900"
+            @click="st.resetPadMap(2)">恢复 P2 默认</button>
+          <button id="st-pad-resetall" class="primary" style="flex:1;padding:10px 0;font-weight:900"
+            @click="st.resetPadMap()">全部恢复默认</button>
+        </div>
+        <div v-if="padCaptureHit" class="hint" style="font-size:12px;color:var(--gold);margin-top:10px">
+          ✓ 已把 P{{ padCaptureHit.player }} 的「{{ (PAD_ACTIONS.find(a => a[0] === padCaptureHit.act) || [])[1] }}」
+          设为 {{ padBtnLabel(padCaptureHit.name) }}</div>
       </div>
 
       <div class="stpane" :class="{ on: tab === 'personal' }" id="pane-personal">
