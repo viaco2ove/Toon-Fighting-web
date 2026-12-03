@@ -77,6 +77,14 @@ export function buildEngineArgv(p1List, p2List, aiVal, p1Ai = 0) {
 export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   const battle = useBattleStore();
   const pack = usePackStore();
+  // ★ 每局重写 user-config.ini overlay（2026-12-03）：boot 只注入一次，
+  //   P2-lite 同页重启不 reload —— 会话内改过的键位/音量/分辨率/精灵平滑等
+  //   设置若不在这里重写，下一局引擎（新 go.run 实例）读到的仍是 boot 时的旧 ini。
+  //   ikemenMods.add 现在会同步内存 contents 表（vfs.js 同步修），重写即时可见。
+  try {
+    await window.ikemenMods.add('save/user-config.ini',
+      new TextEncoder().encode(useSettingsStore().buildConfigIni()));
+  } catch { /* 注入失败按 boot 时版本跑，别堵开打 */ }
   battle.settled = false;
   battle.rannScore = { 1: 0, 2: 0 };
   resetResultPolling(); // 轮询基线重置：上一场次的 tf-result.ini 不触发本局误结算

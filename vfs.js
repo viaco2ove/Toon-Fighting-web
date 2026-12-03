@@ -721,12 +721,25 @@ try { for (var __i = localStorage.length - 1; __i >= 0; __i--) { var __k = local
   // Async API for a client-side Mod Studio to manage the overlay.
   globalThis.ikemenMods = {
     async add(vpath, u8) {
+      const data = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8);
       const db = await openModsDB();
-      return new Promise((res, rej) => {
+      await new Promise((res, rej) => {
         const tx = db.transaction(MODS_STORE, 'readwrite');
-        tx.objectStore(MODS_STORE).put(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8), vpath);
+        tx.objectStore(MODS_STORE).put(data, vpath);
         tx.oncomplete = () => res(true); tx.onerror = () => rej(tx.error);
       });
+      // [toon-vue 2026-12-03] 写完必须同步进内存 contents 表：
+      //   loadModsOverlay 只在 ikemenVfsInit 里跑一次（boot），P2-lite 同页重启
+      //   不再整页 reload —— 只写 IndexedDB 的话，本页内引擎读到的永远是 boot
+      //   时的旧内容（fetchFile 第一优先级是 contents）。同步口径照抄
+      //   loadModsOverlay 的装载三件套（contents.set / manifest.delete / 目录注册）。
+      try {
+        contents.set(vpath, data);
+        manifest.delete(vpath);
+        registerDirsFor(vpath);
+        if (!overlayPaths.includes(vpath)) overlayPaths.push(vpath);
+      } catch (e) { /* contents 未初始化（boot 前 add）——loadModsOverlay 会装载 */ }
+      return true;
     },
     async get(vpath) {
       const db = await openModsDB();

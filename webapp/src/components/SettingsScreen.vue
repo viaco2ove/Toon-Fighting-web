@@ -570,6 +570,13 @@ function logoutHint() {
             <option value="pixelated">锐利像素（放大不糊，性能更好）</option>
             <option value="smooth">平滑缩放（观感柔和，稍吃性能）</option>
           </select></div>
+        <div class="setting-line" style="align-items:center">
+          <label style="min-width:96px">精灵平滑</label>
+          <input type="checkbox" id="st-videosmooth" style="width:18px;height:18px;accent-color:#ffc233"
+            :checked="st.videoSmooth"
+            @change="st.videoSmooth = $event.target.checked; st.save()">
+          <span class="hint" style="flex:1">引擎渲染层精灵双线性过滤。关（默认）= 硬像素，像素风锐利；开 = 平滑插值，观感柔和。下一局生效</span>
+        </div>
         <div class="setting-line"><label>虚拟手柄</label><span class="hint">默认显示 · auto=仅触屏显示</span>
           <select id="st-pad" v-model="st.pad" @change="st.save()">
             <option value="auto">跟随设备（触屏显示，桌面隐藏）</option>

@@ -121,6 +121,13 @@ function normalizeSettings(s) {
      *  双口径：逻辑=TF_TL f= 帧号差分（引擎 tick 率，仅战斗期有数据）；
      *          画面=rAF 回调计数（呈现可调度率）。口径依据见 帧率优化.md §2.2。 */
     fpsShow: s.fpsShow === true,
+    /** ★ 引擎精灵双线性过滤（系统设置「个性化配置」，2026-12-03，默认关）：
+     *  引擎 [Video] RGBSpriteBilinearFilter（image.go:955 每个精灵建纹理时消费，
+     *  render_webgl.go Nearest/Linear 两档都实现）——2D 像素游戏真正的「平滑/锐利」开关。
+     *  关（默认）= Nearest 硬像素（像素风锐利）；开 = Linear 双线性插值（观感柔和）。
+     *  注意与「画面滤镜」（CSS image-rendering，作用在 canvas 显示层）分层不同：
+     *  这个作用在引擎内部渲染分辨率上。下一局生效（beginMatch 重写 user-config.ini）。 */
+    videoSmooth: s.videoSmooth === true,
     /** ★ 泛技能按键绑定（系统设置「键位配置」）：
      *  技能条 4 个槽位各绑一个键（触发对应泛技能）+ 一个「换组」键（翻页）。
      *  默认：键盘 P1 = 1/2/3/4 + q(换组)，P2 = 7/8/9/0 + p(换组)。
@@ -288,7 +295,7 @@ export const useSettingsStore = defineStore('settings', {
         '[Video]',
         'GameWidth = ' + r.w,
         'GameHeight = ' + r.h,
-        'RGBSpriteBilinearFilter = 0',
+        'RGBSpriteBilinearFilter = ' + (this.videoSmooth ? 1 : 0),
         '',
         '[Sound]',
         'MasterVolume = ' + this.volume.master,
