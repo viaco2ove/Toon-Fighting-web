@@ -12,6 +12,7 @@ WebAssembly，在浏览器里直接用真实 MUGEN 角色资产跑对局的网�
   全部保存在浏览器 localStorage，换机不丢
 - 引擎虚拟文件系统（vfs.js）懒加载资源，首次进局才拉角色包
 
+![wx-switch-real.png](.cache/wx-switch-real.png)
 ## 运行
 
 ```bash
