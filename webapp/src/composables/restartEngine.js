@@ -69,10 +69,12 @@ export async function restartEngineInPlace(o = {}) {
   }
   try {
     // 生存「下一局」不沿用上一关对手 → p2 为空时按 survival.json 重抽编队
+    // ★ 必须把 o.stage 显式传进去：此刻 URL 还是上一关（replaceState 在后面），
+    //   读旧 URL 会把下一关的对手抽成上一关的 boss/编队（2026-12-03 手机实锤）
     if (!p2.length && o.mode === 'survival') {
       try {
         const { survEnemies } = await import('./survival.js');
-        p2.push(...survEnemies(p1).map((e) => e.id));
+        p2.push(...survEnemies(p1, o.stage).map((e) => e.id));
       } catch { /* 重抽失败则保持空（引擎会用兜底） */ }
     }
     if (!p2.length) return false;

@@ -37,11 +37,15 @@ export function survNarr(kind) {
 }
 
 /** 当前关合并配置：Boss（mini/mid/final）> stages["N"] > 默认旁白池（旧 l.3826） */
-export function survCfg() {
+export function survCfg(stageOverride) {
   const surv = useSurvStore();
   const cfg = surv.cfg;
   if (!cfg) return null;
-  const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+  // ★ 2026-12-03 实锤（手机 AI 闯关）：同页重启重抽对手时 URL 还是上一关的
+  //   （restartEngineInPlace 里 survEnemies 在 replaceState 之前调用）→ 读旧 URL
+  //   会把「下一关」的对手抽成「上一关」的 boss/编队（第 4 关刷出第 3 关 mini boss）。
+  //   加 stageOverride 参数：重抽方在 replaceState 前就把目标关传进来。
+  const stage = Number(stageOverride ?? (new URLSearchParams(location.search).get("stage") || 1));
   const bosses = cfg.bosses || {};
   let boss = null;
   for (const k of ['mini', 'mid', 'final']) {
@@ -114,17 +118,18 @@ function clampAi(v, max = 8) {
  */
 const ENEMY_CACHE = new Map();   // key → [{id}]
 
-function enemyCacheKey(p1Ids) {
-  const stage = Number(new URLSearchParams(location.search).get('stage') || 1);
+function enemyCacheKey(p1Ids, stageOverride) {
+  // ★ stageOverride 同 survCfg：重抽发生在 URL replaceState 之前，读旧 URL 会跨关串缓存
+  const stage = Number(stageOverride ?? (new URLSearchParams(location.search).get("stage") || 1));
   return stage + '|' + (Array.isArray(p1Ids) ? p1Ids.join(',') : '');
 }
 
 /** 清空敌方编队缓存（换关/换编队/重打时调） */
 export function resetSurvEnemiesCache() { ENEMY_CACHE.clear(); }
 
-export function survEnemies(p1Ids) {
+export function survEnemies(p1Ids, stageOverride) {
   // Boss / 关卡固定编队：本身就是确定的，直接返回（不走缓存）
-  const sc = survCfg();
+  const sc = survCfg(stageOverride);
   if (sc && sc.boss) {
     const list = sc.boss.chars || (sc.boss.char ? [sc.boss.char] : []);
     if (list.length) return list.map((id) => ({ id }));
@@ -134,7 +139,7 @@ export function survEnemies(p1Ids) {
     if (list.length) return list.map((id) => ({ id }));
   }
   // 随机编队：抽一次锁住
-  const key = enemyCacheKey(p1Ids);
+  const key = enemyCacheKey(p1Ids, stageOverride);
   const cached = ENEMY_CACHE.get(key);
   if (cached) return cached.map((e) => ({ id: e.id }));
 
