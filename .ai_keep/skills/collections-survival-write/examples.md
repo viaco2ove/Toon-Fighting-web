@@ -54,3 +54,18 @@
 - speech 断言等**揭幕**再读（`#ready` 撤 on +2.5s），只等 frames>10 会读在 battleIntro 之前；
 - 本地测试服务器起在空闲端口（8109），带原始中文的 curl URL 会把 serve.cjs 打挂（非法请求行
   未捕获）——测包内文件用 node fetch 拼接而不是手敲中文 URL。
+
+## 2026-12-01 追加实测（难度乘法 + 文案源三态）
+
+- **AI 难度是乘法不是平移**（旧「−2/0/+3/+5 偏移」口径已废弃）：简单×0.3/一般×0.5/困难×1/地狱×1.5，
+  round 后 clamp [1,8]。**下限钳 1 不是 0**——AI=0 是人控，写 0 等于没对手。
+  引擎侧三处 overlay 补丁（方向抖动/按键频率/作弊出招概率）已实测分档：同一关 level1 命中 2 次 vs
+  level8 命中 7 次（命中比 0.29），「简单」是真变简单。验证探针 `.cache/scripts/probe-vue-ai-diff.mjs`。
+- **续关链丢难度档**：`_goto`/win URL 的 `ai` 必须写 `survAiAt(stage+1)`（已乘系数），写 survival.json
+  原始曲线值的话 auto 直启恢复的就是错档。
+- **文案源三态实测**：`narrSource: "agent"` 放 stages.N 或 bosses.k，系统设置切 auto 后该关旁白走
+  后端；手写候选永远兜底（agent 出错静默跳过）。结算面板在手写态显示 survival.json 旁白原文
+  （如「废楼安静了。你把名单残页折好…」），探针断言别再假设默认文案「第 N 关通过」——**旁白优先于
+  默认文案是设计行为**。
+- **探针转义连环坑再+1**：模板字符串里 `\\n` 会被吃成字面换行直接语法错误——
+  split 换行用 `String.fromCharCode(10)`，或把断言挪到 Node 侧 fetch 不经 eval。

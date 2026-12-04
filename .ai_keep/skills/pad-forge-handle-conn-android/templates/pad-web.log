@@ -1,0 +1,41 @@
+01:13:27.139  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+01:13:30.166  虚拟手柄已创建 index=0
+01:13:31.077  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:13:31.153  监听 http://127.0.0.1:8765/
+01:13:33.456  GET /pad-handle.html -> 200 (15534 B)
+01:13:53.243  WS 连接来自 127.0.0.1:55811
+01:14:03.490  WS 空闲超时，主动断开
+01:14:03.506  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:16:08.365  WS 连接来自 127.0.0.1:62995
+01:16:09.606  请求处理异常: 调用“Wait”并传入“1”个参数时发生异常：“One or more errors occurred. (An internal WebSocket error occurred. Please see the innerException, if present, for more details. )”
+01:16:09.616  心跳: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0)  sig=0|0|0|0|0|0|0|None
+01:30:00.760  GET /pad-handle.html -> 200 (15534 B)
+01:30:00.764  心跳: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0)  sig=0|0|0|0|0|0|0|None
+01:30:14.545  WS 连接来自 127.0.0.1:55224
+01:30:24.738  WS 空闲超时，主动断开
+01:30:24.743  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:32:36.409  WS 连接来自 127.0.0.1:61732
+01:33:11.975  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:34:36.478  WS 连接来自 127.0.0.1:57386
+01:35:09.559  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:44:46.158  GET /pad-handle.html -> 200 (15534 B)
+01:44:46.161  心跳: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0)  sig=
+01:44:47.809  WS 连接来自 127.0.0.1:61719
+01:45:11.973  WS 断开，已归位。slot0(btn=0x0000 LX=-32768 LY=-4608 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:45:45.590  WS 连接来自 127.0.0.1:60101
+01:46:10.095  WS 断开，已归位。slot0(btn=0x0000 LX=-32768 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:47:05.894  WS 连接来自 127.0.0.1:49673
+01:47:30.751  WS 断开，已归位。slot0(btn=0x4000 LX=32767 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+01:48:02.166  检测到 stop 文件
+01:48:02.171  === 清理 ===
+01:48:02.571  === 已退出 ===
+02:02:21.899  === 启动 port=8765 profile=xbox-360-wired lan=False ===
+02:02:23.938  虚拟手柄已创建 index=0
+02:02:24.825  XTEST 中立: slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+02:02:24.876  监听 http://127.0.0.1:8765/
+02:02:27.300  GET /pad-handle.html -> 200 (15534 B)
+02:02:27.509  WS 连接来自 127.0.0.1:61722
+02:02:53.034  WS 断开，已归位。slot0(btn=0x0000 LX=0 LY=0 LT=0 RT=0) slot1(btn=0x0000 LX=0 LY=0 LT=0 RT=0) 
+02:04:01.032  检测到 stop 文件
+02:04:01.035  === 清理 ===
+02:04:01.268  === 已退出 ===

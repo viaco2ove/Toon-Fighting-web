@@ -58,6 +58,9 @@ description: 为白模角色资产生成/落盘「AI 整帧关键帧」资产（
 | 生图通道 | 直连后端 `{game_app_service_url}/plugin/agentRun`（agentName=field-survival-sprite-gener）；脚本自动读 .env 登录 |
 | 画幅/风格 | 1K、2:3、厚描边扁平色格斗 sprite、透明底 |
 
+## 相关技能
+- [collections-survival-write](../collections-survival-write) 写生存模式 json
+
 ## Process
 
 ### Step 1 — 先查有没有现成图（省 10 次生图）

@@ -8,10 +8,10 @@ description: 为 Toon-Fighting 资产集编写「故事线生存模式」配置 
 ## Purpose
 
 一个资产集（collections）的生存模式有自己的**故事线**：固定关数、Boss 关、有些关敌人单人登场、
-有些关多人编队依次上场、每场有不同开场白与胜负结束语（各有多个可能）。
-这些全部由资产集根的 `survival.json` 驱动，**前端（index.html）已内建消费逻辑，写对配置即生效，
+有些关多人编队依次上场、每场有不同开场白与胜负结束语（各有多个可能）、每关可独立指定旁白文案源。
+这些全部由资产集根的 `survival.json` 驱动，**前端（webapp/ Vue 版）已内建消费逻辑，写对配置即生效，
 新资产集零前端改动**。本技能沉淀：配置 schema → 故事弧设计 → 落盘校验 → 探针实测 → 手机同步的全流程，
-以及两次实测踩出的前端竞态（改接线时别退化）。
+以及实测踩出的前端竞态（改接线时别退化）。
 
 ## Input
 
@@ -39,6 +39,8 @@ description: 为 Toon-Fighting 资产集编写「故事线生存模式」配置 
   → 单人设伏 → 三人围攻 → Boss → 双人执行队 → 三人亲卫 → 最终 Boss；
 - 台词：每关 `intro/win/lose` 各 **2~3 候选**（数组），贴合世界观、引用职业/口头禅；Boss 关台词围绕 Boss 人设。
   没有配置的关回落 `defaultNarration` 池。
+- 旁白文案源（可选）：给关键关写 `narrSource: "agent"` 可让该关旁白走后端生成（系统设置为 auto 态时生效）；
+  手写候选永远是兜底，agent 出错/超时静默跳过。
 
 ### ③ 落盘 + 校验（红线）
 
@@ -52,18 +54,24 @@ description: 为 Toon-Fighting 资产集编写「故事线生存模式」配置 
 
 ### ④ 消费点核对（哪些字段生效）
 
-| 字段 | 消费点（index.html） | 效果 |
+| 字段 | 消费点（webapp/ Vue 版） | 效果 |
 |---|---|---|
-| `stages["N"].chars` / `bosses.k.char\|chars` | `survEnemies()` | 敌方编队（1~3 人依次上场，turns） |
-| `stages["N"].intro/win/lose`、bosses 同名 | `survNarr()`（pickAny：字符串直用/数组随机） | 开场白（对手段气泡）/ 胜败语（结算条） |
+| `stages["N"].chars` / `bosses.k.char\|chars` | `survEnemies()`（composables/survival.js） | 敌方编队（1~3 人依次上场，turns） |
+| `stages["N"].intro/win/lose`、bosses 同名 | `survNarr()`（pickAny：字符串直用/数组随机） | 开场白（对手段气泡）/ 胜败语（结算面板） |
+| `stages["N"].narrSource` / `bosses.k.narrSource` | `stageNarrSource()`（composables/useSpeech.js） | 该关旁白文案源：`"agent"` 走后端生成；缺省跟随系统设置 |
 | `bosses.k.ai` | `survAiNow()` | 该关 AI 覆盖曲线 |
-| `ai{start,step,max}` | `survAi()` | 逐关递增曲线 |
+| `ai{start,step,max}` | `survAiAt()` | 逐关递增曲线 |
 | `pool[]` | `survEnemies()` 随机分支 | 随机关对手限定名单 |
-| `rounds` | `onMatchResult` | 数字=打满通关结算；"infinite"=无限 |
+| `rounds` | `onMatchResult`（composables/battleLayer.js） | 数字=打满通关结算；"infinite"=无限 |
 | `defaultNarration{intro,win,lose[]}` | `survNarr()` 兜底 | 未配置关的旁白 |
 
-**全局难度联动**：设置 → 战斗 → 游戏难度（简单1/一般3/困难6/地狱8）换算偏移 −2/0/+3/+5，
-**对 survival.json 的整条曲线（含 boss.ai）平移后 clamp [1,8]**；一般 = 与无难度设置行为一致。
+**全局难度联动（乘法系数，2026-11-30 起）**：设置 → 战斗 → 游戏难度（简单1/一般3/困难6/地狱8）
+换算**乘法系数 ×0.3/×0.5/×1/×1.5**，对 survival.json 的整条曲线（含 boss.ai）相乘后 round 并 clamp [1,8]；
+⚠️ 下限钳 1 不是 0（AI=0=人控）；⚠️ 续关链 URL 的 ai 必须写已乘系数的 `survAiAt(stage+1)`（写原始值会丢难度档）。
+
+**文案源三态（2026-12-01 起）**：系统设置 → 战斗开场 → 旁白文案源（`settings.battle.narrSource`）：
+`handwritten`（默认，手写旁白）/ `agent`（后端生成）/ `auto`（跟随本文件每关 narrSource，缺省回落手写）。
+per-stage `narrSource` 只在 `auto` 态下生效；结算面板文案在手写态取本文件旁白、agent 态走 speech 气泡。
 
 ### ⑤ 探针实测
 
@@ -102,4 +110,9 @@ description: 为 Toon-Fighting 资产集编写「故事线生存模式」配置 
   未 await 的首调先占闩 → 后续 await 拿空配置）；② `survEnemies` 每关缓存在 SURV_CFG 到达时必须清
   （首渲染配置未到会先随机一支缓存住，开打还命中它）；
 - **对局进行中 0 请求红线**：survival.json 在选人/开打前经 `FFDecode.fetchPackText` 读，不碰对局期；
-- 手机端 APK 内消费逻辑与 PC 同源；只改 survival.json 时重推资产集即可，无需重装 APK。
+- 手机端 APK 内消费逻辑与 PC 同源；只改 survival.json 时重推资产集即可，无需重装 APK；
+- **非生存也有旁白（2026-12-01 起）**：对战/练习的胜负旁白走 `mapping.json` 的 **`versus` 段**
+  （intro/win/lose 数组，结构同 defaultNarration），前端 `vsNarr()` 读取；写 survival.json 时可顺手
+  给同包 mapping.json 补 versus 段（三模式结算面板文案都从这里来）；
+- **结算面板是 Vue store**（`webapp/src/stores/survEnd.js`）：三模式统一（败=继续挑战/重新选人/放弃，
+  胜=下一局/选人）；survival.json 的旁白只管文案，跳转语义在 store 里，改文案不动跳转。
