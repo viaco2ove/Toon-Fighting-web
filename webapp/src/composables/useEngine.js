@@ -142,11 +142,16 @@ export function useEngine() {
  *  ⚠️ 只在真正要离开本页（navigate/reload）前调用一次；幂等。
  *  放本文件（引擎生命周期本家）避免 survEnd→beginMatch→useWatchdog→engErr 循环依赖。 */
 export function teardownEngine(opts = {}) {
-  if (window.__tfTeardownDone) return;
-  window.__tfTeardownDone = Date.now(); // 探针观测点
+  // ★ 2026-12-05 真机实锤（peridot 用户连打多局）：旧幂等闸 `if
+  // (window.__tfTeardownDone) return` 是全局一次性——同页第 2 次以后的重启
+  // 直接 return，旧引擎实例根本没被杀 → 双实例并行（双份渲染抢 canvas=界面闪、
+  // 双份 TF_HEAD 交替驱动=头像乱飞、帧率减半、日志翻倍；旧实例打完 os.Exit 还会
+  // 误触 engineGone 自愈=「打着打着进加载中」）。幂等改到 per-go（同一实例只杀一次）。
+  window.__tfTeardownDone = Date.now(); // 探针观测点（保留口径：最后一次回收时刻）
   try {
     const go = window.__tfGo;
-    if (go) {
+    if (go && !go.__tfTornDown) {
+      go.__tfTornDown = true;
       // [P2-lite] 标记「本次退出是主动回收」：旧实例 go.run() 的 promise 稍后 resolve 时
       // beginMatch 的 .then(() => engineGone(...)) 必须跳过，否则会误判「引擎已退出」
       // 并把刚起来的新一局当成异常拉去自愈（真机第 7 局 engineGone=1 的根因）。

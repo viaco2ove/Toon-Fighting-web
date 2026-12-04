@@ -155,11 +155,22 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
         console.log('[tf] 引擎实例已被主动回收（同页重启），跳过自愈链');
         return;
       }
+      // ★ 2026-12-05 真机实锤：历史遗留的没被 teardown 杀掉的旧实例，自己打完
+      //   os.Exit 时 run 也会 resolve——此刻 window.__tfGo 已是新实例，这个退出
+      //   与当前局无关，绝不能拉自愈链（否则把正在打的局当成异常强行重开）。
+      if (window.__tfGo && window.__tfGo !== go) {
+        console.log('[tf] 旧引擎实例迟到退出（已被新局替换），跳过自愈链');
+        return;
+      }
       engineGone('引擎已退出');
     })
     .catch((e) => {
       if (go.__tfManualExit) {
         console.log('[tf] 引擎实例已被主动回收（同页重启），跳过自愈链');
+        return;
+      }
+      if (window.__tfGo && window.__tfGo !== go) {
+        console.log('[tf] 旧引擎实例迟到异常（已被新局替换），跳过自愈链');
         return;
       }
       window.__tfRunErr = (e && e.stack) || String(e); // 探针观测点：异常栈
