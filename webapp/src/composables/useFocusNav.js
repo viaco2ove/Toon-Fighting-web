@@ -86,8 +86,29 @@ export function setFocusables(screen, items, visible = true) {
 }
 
 /** 当前屏是否可导航（战斗中不可 —— 战斗用引擎输入） */
+// 探针观测点（项目 __tf* 惯例）：当前焦点网格快照
+window.__tfFocusState = function () { return JSON.stringify({ screen: grid.screen, n: grid.items.length, idx: focusIndex.value, visible: grid.visible }); };
 export function focusEnabled() {
   return grid.visible && grid.items.length > 0;
+}
+
+/* ---- 焦点网格栈（2026-12-05）：弹窗打开=push 自己的网格，关闭=pop 恢复底屏网格。
+   没有它：弹窗关闭后底屏（如主界面）的网格已被覆盖/清空，方向键/手柄全失灵。 ---- */
+const focusStack = [];
+/** 压栈并切到新网格（弹窗打开时用） */
+export function pushFocusables(screen, items, visible = true) {
+  focusStack.push({ screen: grid.screen, items: grid.items.slice(), visible: grid.visible });
+  setFocusables(screen, items, visible);
+}
+/** 出栈并恢复上一层网格（弹窗关闭时用；栈空则清空） */
+export function popFocusables() {
+  const prev = focusStack.pop();
+  if (prev) { setFocusables(prev.screen, prev.items, prev.visible); return; }
+  clearMarks();
+  grid.items = [];
+  grid.screen = '';
+  focusIndex.value = -1;
+  grid.visible = false;
 }
 
 /** 找某方向的下一个焦点元素

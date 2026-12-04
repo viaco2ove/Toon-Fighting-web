@@ -11,6 +11,8 @@
 //   技能条的手柄槽位选择：右摇杆上下左右 → 依次循环 4 个槽位
 //   （上一格/下一格），R3 → 换组。
 import { useSettingsStore } from '../stores/settings.js';
+// 手柄泛技能绑定名 → 浏览器索引（按钮名 SDL 槽名反查 + 摇杆轴名 [idx, sign]）
+import { ENGINE_TO_BROWSER_BTN, AXIS_TO_ENGINE } from './useGamepad.js';
 
 /** 技能冷却表（与 renderSkills 共用）—— 冷却中的技能不重复触发 */
 const CD_UNTIL = new Map();
@@ -93,42 +95,57 @@ function onSkillKey(e) {
   }
 }
 
-/* ---------------- 手柄 ---------------- */
+/* ---------------- 手柄（2026-12-04 改为可配置绑定）----------------
+   读 settings.skillKeys.p1Pad/p1PadNext（P2 用 p2Slot 分配的手柄）：
+   4 个槽位各绑一个手柄输入（按钮名或轴名，与手柄页「按键映射」同一名称空间），
+   按下沿（按钮 pressed / 轴越过阈值）= 直接触发该槽技能；换组输入 = nextSkillPage。
+   旧行为（右摇杆上下循环切槽）废弃——「每输入=一个槽」直触，语义与键盘 1/2/3/4 一致。 */
 let padTimer = null;
-const padPrev = { x: 0, y: 0, r3: false };
 
-/** 右摇杆推上/下 = 上/下一格；推左/右 = 上一组/下一组（翻页）；R3 = 换组 */
+/** 输入名 → [轴索引, 正负]：'LS_X-' → [0,-1]、'RS_Y+' → [3,+1]（useGamepad AXIS_TO_ENGINE 反查） */
+const PAD_AXIS_EDGE = {};
+for (const [k, name] of Object.entries(AXIS_TO_ENGINE)) {
+  const m = /^(\d)([+-])$/.exec(k);
+  if (m) PAD_AXIS_EDGE[name] = [Number(m[1]), m[2] === '-' ? -1 : 1];
+}
+/** 某输入名在给定手柄上当前是否「按下」 */
+function padInputDown(pad, name) {
+  if (!name) return false;
+  const bi = ENGINE_TO_BROWSER_BTN[name];
+  if (bi !== undefined) return !!(pad.buttons && pad.buttons[bi] && pad.buttons[bi].pressed);
+  const ax = PAD_AXIS_EDGE[name];
+  if (ax) { const v = (pad.axes && pad.axes[ax[0]]) || 0; return v * ax[1] > 0.5; }
+  return false;
+}
+
 export function installSkillPadWatch() {
   if (padTimer) return;
+  const prev = {};   // { 'p<side>_<i>': bool } 边沿记忆
   padTimer = setInterval(() => {
-    if (!window.__tfEngineStarted) return;
-    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
-    // 找已分配给 P1 的手柄（settings.gamepad.p1Slot）
+    if (!window.__tfEngineStarted) return;   // 只在战斗中生效
     const st = useSettingsStore();
-    const slot = st.gamepad ? st.gamepad.p1Slot : -1;
-    const pad = slot >= 0 ? pads[slot] : pads.find((p) => p && p.connected);
-    if (!pad || !pad.axes) return;
-    // standard mapping：axes[2]=右摇杆X，axes[3]=右摇杆Y
-    const rx = pad.axes[2] || 0, ry = pad.axes[3] || 0;
-    const TH = 0.5;
-    const prev = padPrev;
-    // 上下：切槽位（4 格循环）
-    if (ry < -TH && prev.y >= -TH) {
-      padSlot = (padSlot + 3) % 4;
-      triggerSkillSlot(padSlot);
-    } else if (ry > TH && prev.y <= TH) {
-      padSlot = (padSlot + 1) % 4;
-      triggerSkillSlot(padSlot);
+    if (!st.gamepad || st.gamepad.on === false) return;
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
+    for (const [side, slotRaw, acts, nextName] of [
+      [1, st.gamepad.p1Slot, st.skillKeys.p1Pad, st.skillKeys.p1PadNext],
+      [2, st.gamepad.p2Slot, st.skillKeys.p2Pad, st.skillKeys.p2PadNext],
+    ]) {
+      const slot = Number(slotRaw);
+      // P1 未指定槽位时取第一个已连接手柄；P2 没分配手柄（-1）不监听
+      const pad = slot >= 0 ? pads[slot]
+        : (side === 1 ? pads.find((p) => p && p.connected) : null);
+      if (!pad || !pad.buttons) continue;
+      for (let i = 0; i < 4; i++) {
+        const k = 'p' + side + '_' + i;
+        const dn = padInputDown(pad, acts[i]);
+        if (dn && !prev[k]) { padSlot = i; triggerSkillSlot(i); }
+        prev[k] = dn;
+      }
+      const kn = 'p' + side + '_N';
+      const dnN = padInputDown(pad, nextName);
+      if (dnN && !prev[kn]) nextSkillPage();
+      prev[kn] = dnN;
     }
-    // 左右：换组
-    if ((rx < -TH && prev.x >= -TH) || (rx > TH && prev.x <= TH)) {
-      nextSkillPage();
-    }
-    prev.x = rx; prev.y = ry;
-    // R3 = 浏览器按钮索引 11（standard mapping）→ 换组
-    const r3 = !!(pad.buttons && pad.buttons[11] && pad.buttons[11].pressed);
-    if (r3 && !prev.r3) nextSkillPage();
-    prev.r3 = r3;
   }, 80);
 }
 

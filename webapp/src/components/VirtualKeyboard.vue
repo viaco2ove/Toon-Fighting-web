@@ -2,15 +2,19 @@
 // 虚拟键盘（2026-12-03 用户需求，PS4 式）：
 //   · 聚焦任何 <input>/<textarea> 时自动弹出
 //   · 输入框始终显示在键盘【上方】不被遮挡
-//   · 手机自带键盘被屏蔽（input readonly + preventDefault）→ 只用自绘键盘
+//   · 手机自带键盘被屏蔽（input readonly + inputmode=none）
+//   · ★ 真键盘双通道（2026-12-04 用户需求）：readonly 只挡系统软键盘/原生输入，
+//     keydown 仍会触发 → 真键盘按键映射进与虚拟键盘同一条 buf 管线
+//     （可打印字符/退格/删除/左右/Home/End/Enter=确定/Esc=取消/Ctrl+V 粘贴/Ctrl+C 复制），
+//     桌面真键盘、手机蓝牙键盘都可用；IME 组合键不映射
 //   · 轻拳/重拳语义：键盘弹出时「确定」= 确认输入并收起，「取消」= 放弃并收起
 //
 // 实现要点：
 //   1. 用 focusin 捕获（捕获阶段）——比每个输入框绑 focus 稳
-//   2. 屏蔽系统键盘：readonly + 在 keydown 里 preventDefault（部分 WebView 仍会弹，
-//      故同时把 input 的 style 设为 user-select 并配合 readonly）
+//   2. 屏蔽系统键盘：readonly + inputmode=none（部分 WebView 单靠 inputmode 仍会弹）
 //   3. 位置：fixed 定位到视口底部，输入框用 fixed 定位在键盘顶部上方
 //      （用 visualViewport 高度算，手机地址栏收起/键盘弹起都跟随）
+//   4. 点击输入框本体 = 放置光标（readonly 输入框允许鼠标点选），同步虚拟光标，不收起
 import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { useAppStore } from '../stores/app.js';
 
@@ -58,6 +62,11 @@ function openFor(el) {
   // ★关闭过程中禁止重开：close() 里 dispatchEvent('input') 会触发 Vue 重渲染，
   //   渲染后输入框可能再次获得焦点 → focusin → 键盘被立刻弹回来（实测「确定」按了不关）
   if (closing) return;
+  // ★换目标时还原旧输入框：Tab/点击切换焦点后旧框若留着 readonly，
+  //   键盘收起后它永远打不了字（真键盘通道也废）
+  if (target.value && target.value !== el) {
+    try { target.value.removeAttribute('readonly'); target.value.removeAttribute('inputmode'); } catch { /* */ }
+  }
   target.value = el;
   buf.value = el.value || '';
   caret.value = buf.value.length;
@@ -137,6 +146,13 @@ function backspace() {
   syncToTarget();
   positionBox();
 }
+/** 真键盘 Delete：删光标后一个字符（虚拟键盘只有 ⌫，这是真键盘补的） */
+function fwdDelete() {
+  if (caret.value >= buf.value.length) return;
+  buf.value = buf.value.slice(0, caret.value) + buf.value.slice(caret.value + 1);
+  syncToTarget();
+  positionBox();
+}
 function space() { type(' '); }
 function clearAll() { buf.value = ''; caret.value = 0; syncToTarget(); positionBox(); }
 function moveCaret(d) {
@@ -145,7 +161,7 @@ function moveCaret(d) {
 }
 
 /* ---- 事件接线 ---- */
-let onFocusIn = null, onKeyDown = null, onResize = null, onVisualViewport = null, onDocDown = null;
+let onFocusIn = null, onKeyDown = null, onResize = null, onVisualViewport = null, onDocDown = null, onClickCaret = null;
 
 onMounted(() => {
   // 捕获阶段的 focusin：任何 input 聚焦都接管
@@ -157,27 +173,58 @@ onMounted(() => {
   };
   document.addEventListener('focusin', onFocusIn, true);
 
-  // 点击键盘外部 → 收起键盘（提交已输入的内容）
+  // 点击键盘外部 → 收起键盘（提交已输入的内容）；点输入框本体除外（=放置光标）
   onDocDown = (e) => {
     if (!kbOn.value) return;
     const kb = document.getElementById('vfkb');
     const box = document.querySelector('.vfkb-input');
     if (kb && (kb.contains(e.target) || (box && box.contains(e.target)))) return;
+    if (target.value && (e.target === target.value || target.value.contains(e.target))) return;
     close(true);
   };
   document.addEventListener('pointerdown', onDocDown, true);
 
-  // 阻止系统键盘：keydown 时 preventDefault（输入字符走自绘）
+  // ★ 真键盘双通道：readonly 挡的是系统软键盘/原生输入，keydown 仍触发 →
+  //   把真键盘按键映射进与虚拟键盘同一条 buf 管线（桌面/手机蓝牙键盘通用）。
+  //   只拦映射到的键；Tab/功能键放行（Tab 换焦点由 openFor 清理旧框 readonly）。
   onKeyDown = (e) => {
     if (!kbOn.value) return;
     const el = e.target;
-    if (el && el.tagName && (el.tagName.toLowerCase() === 'input' || el.tagName.toLowerCase() === 'textarea')) {
-      // 允许退格/左右移动/回车这类编辑键？不 —— 全走自绘键盘，直接拦
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    if (!el || !el.tagName) return;
+    const t = el.tagName.toLowerCase();
+    if (t !== 'input' && t !== 'textarea') return;
+    if (e.isComposing) return; // IME 组合期不映射，避免吞候选键
+    const k = e.key;
+    const mod = e.ctrlKey || e.metaKey;
+    let handled = true;
+    if (mod && (k === 'v' || k === 'V')) {
+      // readonly 收不到原生 paste → 走剪贴板 API（无权限/失败静默跳过）
+      try { navigator.clipboard && navigator.clipboard.readText().then((txt) => { if (txt && kbOn.value) type(txt); }).catch(() => {}); } catch { /* */ }
+    } else if (mod && (k === 'c' || k === 'C')) {
+      try { navigator.clipboard && navigator.clipboard.writeText(buf.value).catch(() => {}); } catch { /* */ }
+    } else if (k === 'Backspace') backspace();
+    else if (k === 'Delete') fwdDelete();
+    else if (k === 'ArrowLeft') moveCaret(-1);
+    else if (k === 'ArrowRight') moveCaret(1);
+    else if (k === 'Home') { caret.value = 0; positionBox(); }
+    else if (k === 'End') { caret.value = buf.value.length; positionBox(); }
+    else if (k === 'Enter') close(true);
+    else if (k === 'Escape') close(false);
+    else if (k === 'Tab') { close(true); handled = false; } // 提交收起，焦点照常移动
+    // 可打印字符（e.key 已含 Shift 大小写）；放行 AltGr(ctrl+alt) 出的字符，拦纯 Ctrl/Meta 组合
+    else if (k.length === 1 && !e.metaKey && !(e.ctrlKey && !e.altKey)) type(k);
+    else handled = false; // Tab/功能键/其它组合键不拦
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
   };
   document.addEventListener('keydown', onKeyDown, true);
+
+  // 点击输入框本体：readonly 输入框允许鼠标放置光标 → 同步虚拟光标（不收起键盘）
+  onClickCaret = (e) => {
+    if (!kbOn.value || !target.value || e.target !== target.value) return;
+    const p = target.value.selectionStart;
+    if (typeof p === 'number') { caret.value = p; positionBox(); }
+  };
+  document.addEventListener('click', onClickCaret, true);
 
   const onVp = () => {
     vh.value = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
@@ -193,6 +240,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('focusin', onFocusIn, true);
   if (onDocDown) document.removeEventListener('pointerdown', onDocDown, true);
   document.removeEventListener('keydown', onKeyDown, true);
+  if (onClickCaret) document.removeEventListener('click', onClickCaret, true);
   window.removeEventListener('resize', onResize);
   if (window.visualViewport && onVisualViewport) window.visualViewport.removeEventListener('resize', onVisualViewport);
   if (target.value) close(false);

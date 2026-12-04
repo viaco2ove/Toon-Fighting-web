@@ -523,6 +523,9 @@
     background:repeating-conic-gradient(#1c2230 0 25%,#10141c 0 50%) 0 0/12px 12px;border:1px solid #2a3140}
   #facebar .muglyph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
   #facebar .face.p2 .glyph{background:linear-gradient(200deg,#2a3140,#12161f)}
+  /* ★2026-12-04 用户需求：P2 头像外圈白→红（白圈气泡本体+底部箭头同色） */
+  #facebar .face.p2 .glyph{border-color:#ff3b30}
+  #facebar .face.p2 .avbub::after{border-top-color:#ff3b30}
   #facebar .nm{line-height:1.3}
   #facebar .nm b{display:block;font-size:12.5px;color:#fff;font-weight:700}
   #facebar .nm i{font-style:normal;font-size:9.5px;color:var(--dim);letter-spacing:.04em;display:block;margin-top:2px}
@@ -709,6 +712,9 @@
     box-shadow:0 4px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;
     font-size:17px;font-weight:900;color:#e7ecf3;position:relative}
   #headav .ha .pic img{width:100%;height:100%;object-fit:cover;border-radius:50%;image-rendering:pixelated}
+  /* ★2026-12-04 用户需求：P2 头顶悬浮头像外圈白→红（气泡本体+下箭头同色） */
+  #headav .ha[data-side="2"] .pic{border-color:#ff3b30}
+  #headav .ha[data-side="2"]::after{border-top-color:#ff3b30}
   /* 缺陷E：buff 头顶徽章（field-survival 的 applyBuff 口径：真实时间戳到期自动摘） */
   #headav .ha .buffb{position:absolute;left:50%;bottom:calc(100% - 4px);transform:translateX(-50%);
     display:none;padding:2px 8px;border-radius:9px;background:rgba(22,62,40,.9);
@@ -982,6 +988,7 @@
     #facebar .nm i{font-size:8px}
     #facebar .rec{display:none}
     #headav .ha .pic{width:36px;height:36px;font-size:13px}
+    #tools {flex-direction: row-reverse;}
   }
 
   /* ---------- 超矮横屏（一加6 真机实测 751×307，横屏档之下再压一档） ----------
@@ -1039,6 +1046,7 @@
     #pad .joy{transform:scale(.6)}
     #pad .bt{transform:scale(.55);right:63px; width: 189px;}
     #pad .stbtn{transform:translateX(-50%) scale(.55);bottom:8px}
+    #tools {flex-direction: row-reverse;}
   }
 
   /* ---------- 系统设置 ---------- */
@@ -1081,7 +1089,11 @@
   /* 焦点在滑块/输入框上时用内描边（outline 在某些控件上被裁） */
   input.tfnav-focus,select.tfnav-focus{outline-offset:1px}
   /* 导航模式（主界面/选人/设置）：虚拟手柄位置微调，别挡住内容 */
-  #pad.navmode{opacity:.96}
+  /* ★2026-12-04 用户实锤：主界面 z40/设置·故事 z70 都高于 #pad 的 35 →
+     手柄被整屏盖住看不见（战斗无遮挡所以正常）。navmode 抬到 75（低于悬浮球 96）。
+     ★2026-12-05 生存弹窗 #survpick z76 / 结算 #survend z78 / 异常 #engerr z79
+     又把手柄盖住了（用户实锤）→ 抬到 90（仍低于悬浮球 96、虚拟键盘 118）。 */
+  #pad.navmode{opacity:.96;z-index:90}
   /* 焦点高亮在触屏上要够明显 */
   @media (pointer:coarse){.tfnav-focus{outline-width:4px}}
   /* ---------- 手柄配置区（系统设置 → 手柄） ---------- */

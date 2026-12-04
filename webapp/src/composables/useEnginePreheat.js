@@ -15,7 +15,8 @@ export async function preheatWasm() {
   if (window.__tfWasmModule instanceof WebAssembly.Module) return true;
   window.__tfWasmPreheating = true;
   try {
-    const res = await fetch('/ikemen.wasm');
+    // ★ 2026-12-04 与 useEngine 同口径：带 __tfWasmVer 破 immutable 旧缓存
+    const res = await fetch('/ikemen.wasm' + (window.__tfWasmVer ? '?v=' + encodeURIComponent(window.__tfWasmVer) : ''));
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const mime = res.headers.get('Content-Type') || '';
     let mod = null;

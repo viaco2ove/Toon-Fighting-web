@@ -16,27 +16,34 @@ const INI2CODE = (() => {
 })();
 export { INI2CODE };
 
-function isTouchDevice() {
-  return (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
-}
-function padVisible() {
-  const st = useSettingsStore();
-  if (st.pad === 'show') return true;
-  if (st.pad === 'hide') return false;
-  return isTouchDevice();
-}
-
 let engineStartedFlag = false;
 export function setPadEngineStarted(v) { engineStartedFlag = v; setEngineStarted(v); }
-let selPadOn = true;
-/** padtog 按钮高亮（响应式，SelectScreen 模板 :class 用——命令式 classList 会被 Vue 回滚） */
-export const padOn = ref(selPadOn);
-/** uitog 悬浮球在选人屏的翻转入口（旧 l.4840 口径：切选人屏手柄显隐） */
-export function toggleSelPad() {
-  selPadOn = !selPadOn;
-  padOn.value = selPadOn;
+
+/** ★ 全局虚拟手柄显隐（2026-12-04 用户需求）：
+ *    · 全部界面（主界面/故事/选人/设置/战斗）都可显示
+ *    · 悬浮球 #uitog 全界面可见，点按=全局显隐切换，可拖动（位置记忆 toonfight:ui-v1）
+ *    · 默认显示；设置里显式选「始终隐藏」才默认关（一旦被球切过，以球为准并持久化）
+ *    · 旧的「选人屏专用 selPadOn」并入这个全局开关 */
+const PADSHOW_KEY = 'toonfight:padshow-v1';
+export const padShow = ref((function () {
+  try { const v = localStorage.getItem(PADSHOW_KEY); if (v !== null) return v === '1'; } catch { /* 私密模式 */ }
+  try { return useSettingsStore().pad !== 'hide'; } catch { return true; }
+})());
+export function setPadShow(v) {
+  padShow.value = !!v;
+  try { localStorage.setItem(PADSHOW_KEY, padShow.value ? '1' : '0'); } catch { /* */ }
   applyPad();
 }
+export function togglePadShow() { setPadShow(!padShow.value); return padShow.value; }
+
+/** 内容页（设置/故事）临时显示手柄：只在当前页有效，离开页面复位（2026-12-05） */
+let contentPadOn = false;
+export function toggleContentPad() { contentPadOn = !contentPadOn; applyPad(); return contentPadOn; }
+export function isContentPadOn() { return contentPadOn; }
+/** padtog/兼容导出：padOn 就是全局 padShow（SelectScreen 模板 :class 用——命令式 classList 会被 Vue 回滚） */
+export const padOn = padShow;
+/** 兼容旧调用名：切的就是全局显隐 */
+export function toggleSelPad() { return togglePadShow(); }
 
 /** 注入总入口（原生档走 /api/engine/key，wasm 合成 KeyboardEvent） */
 export function injectKey(type, code) {
@@ -50,7 +57,7 @@ export function injectKey(type, code) {
   document.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
 }
 
-/** 手柄/技能条/悬浮球显隐（旧 applyPad 口径） */
+/** 手柄/技能条/悬浮球显隐（2026-12-04 改：全局 padShow，全部界面可显示） */
 export function applyPad() {
   const st = useSettingsStore();
   const padEl = document.getElementById('pad');
@@ -66,12 +73,23 @@ export function applyPad() {
     || (setEl && setEl.classList.contains('on'));
   const outside = (homeEl && homeEl.classList.contains('on'))
     || (storyEl && storyEl.classList.contains('on'));
-  const inBattle = engineStartedFlag && !outside;
-  // 主界面/选人/设置：手柄常驻（按设置里的虚拟手柄档位）；战斗：照旧
-  const showNavPad = !engineStartedFlag && (selOn || navScreen) && padVisible();
+  // ★ 2026-12-04：生存结算弹窗（#survend）也是「可导航界面」——引擎可能已退出但
+  //   屏幕仍是 battle，user 实测弹窗上手柄/虚拟手柄全无效。这里把它当导航屏处理。
+  const survEl = document.getElementById('survend');
+  const survOn = !!(survEl && survEl.classList.contains('on'));
+  const inBattle = engineStartedFlag && !outside && !survOn;
+  // ★ 2026-12-05 真机遮挡扫描：设置/故事这类「内容页」上，手柄按钮会压住右侧
+  //   控件（实测最高 30%，录制钮/下拉被 A/B 键盖住）→ 内容页默认不显示手柄，
+  //   悬浮球仍常驻，点按可临时显示（离开页面自动复位）。主界面内容居中不重叠，照常显示。
+  const contentPage = (setEl && setEl.classList.contains('on'))
+    || (storyEl && storyEl.classList.contains('on'));
+  const homeOn = !!(homeEl && homeEl.classList.contains('on'));
+  // 显隐真源=全局 padShow（悬浮球可切，持久化）；战斗里技能条另受 padui 管
+  const showPadHere = padShow.value && (
+    selOn || survOn || homeOn || (contentPage && contentPadOn) || (inBattle && st.battle.padui));
   padEl.classList.toggle('selmode', selOn);
-  padEl.classList.toggle('navmode', showNavPad);
-  padEl.classList.toggle('on', selOn ? selPadOn : (showNavPad || (inBattle && padVisible() && st.battle.padui)));
+  padEl.classList.toggle('navmode', survOn || (!engineStartedFlag && (selOn || navScreen)));
+  padEl.classList.toggle('on', showPadHere);
   // 技能条显隐（旧 l.3683 口径：战斗中 + 手柄 UI 开 + 该角色有招式才显示）
   const skillsEl = document.getElementById('skills');
   if (skillsEl) {
@@ -80,8 +98,13 @@ export function applyPad() {
     const has = skillsEl.children.length > 0;
     skillsEl.classList.toggle('on', inBattle && st.battle.padui && has);
   }
+  // ★悬浮球「手柄/隐藏」：除载入屏外全部界面常驻（2026-12-04 用户需求）
   const uitog = document.getElementById('uitog');
-  if (uitog) uitog.classList.toggle('on', inBattle || selOn);
+  if (uitog) {
+    let onBoot = false;
+    try { onBoot = useAppStore().screen === 'boot'; } catch { /* store 未就绪 */ }
+    uitog.classList.toggle('on', !onBoot);
+  }
 }
 
 /** 装配手柄事件（App 挂载后调一次） */
@@ -97,19 +120,22 @@ export function installPad() {
   const app = useAppStore();
   let lastScreen = '';
   setInterval(() => {
-    if (app.screen !== lastScreen) { lastScreen = app.screen; applyPad(); }
+    if (app.screen !== lastScreen) {
+      lastScreen = app.screen;
+      // ★ 2026-12-04：回 UI 屏必须复位「引擎已启动」标志（P2-lite 同页重启后
+      //   这个 flag 只被 beginMatch 置 true、从没有置 false → 打完一局回主界面/
+      //   失败弹窗，虚拟手柄还在往引擎注入按键而不是导航）。
+      if (app.screen !== 'battle' && engineStartedFlag) setPadEngineStarted(false);
+      contentPadOn = false; // 内容页临时显示随换屏复位
+      applyPad();
+    }
   }, 200);
   window.__tfApplyPad = applyPad; // 探针/外部观测点
 
-  // 选人屏「🎮 手柄」开关（旧 l.4724-4730：selPadOn 翻转 + 按钮高亮）
-  // 高亮走 padOn ref（响应式）——命令式 classList 会被 Vue 重渲染回滚
+  // 选人屏「🎮 手柄」开关：2026-12-04 起与悬浮球同一个全局开关（padShow）
   const padtogEl = document.getElementById('padtog');
   if (padtogEl) {
-    padtogEl.addEventListener('click', () => {
-      selPadOn = !selPadOn;
-      padOn.value = selPadOn;
-      applyPad();
-    });
+    padtogEl.addEventListener('click', () => { togglePadShow(); });
   }
 
   function padDispatch(btn, type) {
@@ -182,7 +208,10 @@ export function installPad() {
 
   /** 当前是否处于「导航模式」（非战斗 + 有可聚焦元素） */
   function navMode() {
-    return !engineStartedFlag && focusEnabled();
+    // 生存结算弹窗视为导航界面（引擎可能已退出，弹窗按钮要能用手柄选）
+    const survEl = document.getElementById('survend');
+    const survOn = !!(survEl && survEl.classList.contains('on'));
+    return (survOn || !engineStartedFlag) && focusEnabled();
   }
 
   function joyKey(act, down) {

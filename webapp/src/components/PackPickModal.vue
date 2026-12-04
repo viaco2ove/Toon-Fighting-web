@@ -1,7 +1,25 @@
 <script setup>
 // PackPickModal：资产集选择器（旧 #packpick，l.1566-1576）
-defineProps({ on: Boolean });
-defineEmits(['close']);
+import { watch, nextTick } from 'vue';
+import { pushFocusables, popFocusables, setCancelHandler } from '../composables/useFocusNav.js';
+const props = defineProps({ on: Boolean });
+const emit = defineEmits(['close']);
+
+// ★ 2026-12-05：弹窗手柄/键盘可操作（列表项是命令式生成的 button，打开后延迟收集）
+watch(() => props.on, async (v) => {
+  try { window.__tfApplyPad && window.__tfApplyPad(); } catch { /* */ }
+  if (!v) { popFocusables(); return; }
+  await nextTick();
+  await new Promise((r) => setTimeout(r, 250)); // 等 usePackPick 异步填充列表
+  const items = [];
+  [...document.querySelectorAll('#packpick-list button')].forEach((el, i) => {
+    if (el.getClientRects().length) items.push({ el, group: 'pack', row: 0, col: i });
+  });
+  const close = document.getElementById('packpick-close');
+  if (close) items.push({ el: close, group: 'pack', row: 1, col: 0 });
+  setCancelHandler(() => { emit('close'); return true; }, 'packpick');
+  if (items.length) pushFocusables('packpick', items, true);
+});
 </script>
 
 <template>

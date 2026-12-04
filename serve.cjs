@@ -1164,6 +1164,22 @@ http.createServer((req, res) => {
     // 持久化（no-store 会禁掉 code cache，二次揭幕每次都重编 5~10s）。
     // 其它静态文件维持 no-store（改完强刷即可生效的旧口径不变）。
     const cc = /\.wasm$/i.test(file) ? 'public, max-age=604800, immutable' : 'no-store';
+    // ★ 2026-12-04 用户实锤「简单如地狱」：wasm 用 immutable 但 URL 是写死的
+    //   /ikemen.wasm —— 重编 wasm 后浏览器 7 天内继续用旧字节（旧 wasm=作弊 3%/帧
+    //   的老 AI bug）。HTML 响应注入 __tfWasmVer（wasm mtime+size），前端 fetch
+    //   带 ?v= → 换 wasm 即换 URL，immutable 只对新版本生效。
+    if (/\.html$/i.test(file) && !range) {
+      let ver = '';
+      try {
+        const ws = fs.statSync(path.join(ROOT, 'ikemen.wasm'));
+        ver = String(Math.round(ws.mtimeMs)) + '-' + ws.size;
+      } catch { /* wasm 缺失时留空 */ }
+      let html = fs.readFileSync(file, 'utf8');
+      const tag = '<script>window.__tfWasmVer=' + JSON.stringify(ver) + ';</script>';
+      html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, tag + '</head>') : tag + html;
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(html), 'Cache-Control': 'no-store' });
+      return res.end(html);
+    }
     if (range) {
       const mm = /bytes=(\d*)-(\d*)/.exec(range);
       let start = mm && mm[1] ? parseInt(mm[1], 10) : 0;

@@ -74,7 +74,10 @@ export function useEngine() {
     }
 
     onProgress && onProgress(12, '下载引擎镜像');
-    const res = await fetch('/ikemen.wasm');
+    // ★ 2026-12-04 用户实锤「简单如地狱」根因：serve.cjs 对 wasm 用 immutable 缓存，
+    //   URL 写死 → 重编 wasm 后浏览器 7 天内继续用旧字节（旧 wasm 的 AI 作弊 bug）。
+    //   serve.cjs 在 HTML 注入 __tfWasmVer（wasm mtime+size），这里带 ?v= 破缓存。
+    const res = await fetch('/ikemen.wasm' + (window.__tfWasmVer ? '?v=' + encodeURIComponent(window.__tfWasmVer) : ''));
     const total = Number(res.headers.get('Content-Length')) || 24 * 1024 * 1024;
     const mime = res.headers.get('Content-Type') || '';
 

@@ -186,6 +186,17 @@ function onPadInput(ev) {
   if (!padCapturing.value) return;
   if (!ev || !ev.name) return;
   const { player, act } = padCapturing.value;
+  // ★ 泛技能键（act=sk1..sk4/skNext）写 settings.skillKeys 的手柄侧字段，不写 gamepad.mapP*
+  if (/^sk/.test(act)) {
+    const sk = st.skillKeys;
+    if (act === 'skNext') (player === 1 ? sk.p1PadNext = ev.name : sk.p2PadNext = ev.name);
+    else (player === 1 ? sk.p1Pad : sk.p2Pad)[Number(act.slice(2)) - 1] = ev.name;
+    st.save();
+    padCapturing.value = null;
+    padCaptureHit.value = { player, act, name: ev.name };
+    setTimeout(() => { padCaptureHit.value = null; }, 2000);
+    return;
+  }
   const g = st.gamepad;
   const key = player === 1 ? 'mapP1' : 'mapP2';
   const m = Object.assign({}, padMapOf(player));
@@ -195,6 +206,15 @@ function onPadInput(ev) {
   padCapturing.value = null;
   padCaptureHit.value = { player, act, name: ev.name };
   setTimeout(() => { padCaptureHit.value = null; }, 2000);
+}
+/** 录制命中提示的标签（14 动作 + 泛技能槽位统一口径） */
+function padActLabel(act) {
+  const hit = PAD_ACTIONS.find((a) => a[0] === act);
+  if (hit) return hit[1];
+  const m = /^sk(\d)$/.exec(act);
+  if (m) return '技' + m[1];
+  if (act === 'skNext') return '换组';
+  return act;
 }
 
 // watch 回调接线：把「刚按下」的事件喂给录制器
@@ -218,7 +238,15 @@ function collectSettingsFocusables() {
   const pane = document.querySelector('#settings .stpane.on');
   if (!pane) return [];
   const items = [];
-  let row = 0;
+  // ★ 2026-12-05 用户需求：顶部区域（返回链接 + 页签行）也接入手柄/键盘焦点导航——
+  //   方向键/摇杆可聚焦，A 点击（页签按 A 即切换，watch(tab) 会自动重建网格）；
+  //   LB/RB 快捷切页签保持可用。
+  const backEl = document.getElementById('st-back');
+  if (backEl) items.push({ el: backEl, group: 'head', row: 0, col: 0 });
+  [...document.querySelectorAll('#st-tabs button')].forEach((el, i) => {
+    items.push({ el, group: 'head', row: 1, col: i });
+  });
+  let row = 2;
   pane.querySelectorAll('.setting-line, .keygrid, .btns, #pad-devices').forEach((block) => {
     const group = 'g' + row;
     let col = 0;
@@ -546,6 +574,38 @@ function logoutHint() {
               {{ padCapturing && padCapturing.player === 2 && padCapturing.act === act ? '按手柄键…' : padBtnLabel(padMapOf(2)[act]) }}</button>
           </div>
         </div>
+        <div class="pane-title" style="font-size:13px;margin:16px 0 6px">泛技能键（战斗中触发技能条）</div>
+        <div class="hint" style="font-size:12px;color:#6f7b8d;line-height:1.8;margin:0 0 8px">
+          4 个槽位各绑一个手柄输入，按下即放对应泛技能；「换组」= 技能条翻页。
+          默认右摇杆 ↑↓←→ = 技1-4、R3 = 换组。<b>改完立即生效</b>（战斗中的监听器每帧读设置）。</div>
+        <div class="keygrid" id="padgrid-sk1">
+          <div v-for="i in [1, 2, 3, 4]" :key="'sk1' + i" class="krow">
+            <span>P1 技{{ i }}</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 1 && padCapturing.act === 'sk' + i }"
+              @click="startPadCapture(1, 'sk' + i)">
+              {{ padCapturing && padCapturing.player === 1 && padCapturing.act === 'sk' + i ? '按手柄键…' : padBtnLabel(st.skillKeys.p1Pad[i - 1]) }}</button>
+          </div>
+          <div class="krow">
+            <span>P1 换组</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 1 && padCapturing.act === 'skNext' }"
+              @click="startPadCapture(1, 'skNext')">
+              {{ padCapturing && padCapturing.player === 1 && padCapturing.act === 'skNext' ? '按手柄键…' : padBtnLabel(st.skillKeys.p1PadNext) }}</button>
+          </div>
+        </div>
+        <div class="keygrid" id="padgrid-sk2" style="margin-top:8px">
+          <div v-for="i in [1, 2, 3, 4]" :key="'sk2' + i" class="krow">
+            <span>P2 技{{ i }}</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 2 && padCapturing.act === 'sk' + i }"
+              @click="startPadCapture(2, 'sk' + i)">
+              {{ padCapturing && padCapturing.player === 2 && padCapturing.act === 'sk' + i ? '按手柄键…' : padBtnLabel(st.skillKeys.p2Pad[i - 1]) }}</button>
+          </div>
+          <div class="krow">
+            <span>P2 换组</span>
+            <button :class="{ listen: padCapturing && padCapturing.player === 2 && padCapturing.act === 'skNext' }"
+              @click="startPadCapture(2, 'skNext')">
+              {{ padCapturing && padCapturing.player === 2 && padCapturing.act === 'skNext' ? '按手柄键…' : padBtnLabel(st.skillKeys.p2PadNext) }}</button>
+          </div>
+        </div>
         <div class="btns" style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
           <button id="st-pad-reset1" class="primary" style="flex:1;padding:10px 0;font-weight:900"
             @click="st.resetPadMap(1)">恢复 P1 默认</button>
@@ -555,7 +615,7 @@ function logoutHint() {
             @click="st.resetPadMap()">全部恢复默认</button>
         </div>
         <div v-if="padCaptureHit" class="hint" style="font-size:12px;color:var(--gold);margin-top:10px">
-          ✓ 已把 P{{ padCaptureHit.player }} 的「{{ (PAD_ACTIONS.find(a => a[0] === padCaptureHit.act) || [])[1] }}」
+          ✓ 已把 P{{ padCaptureHit.player }} 的「{{ padActLabel(padCaptureHit.act) }}」
           设为 {{ padBtnLabel(padCaptureHit.name) }}</div>
       </div>
 
@@ -681,12 +741,12 @@ function logoutHint() {
         <div v-for="lv in [1, 3, 6, 8]" :key="'gp' + lv" class="setting-line" style="align-items:center">
           <label style="min-width:96px">{{ {1:'简单(1)',3:'一般(3)',6:'困难(6)',8:'地狱(8)'}[lv] }}</label>
           <span style="font-size:12px;color:#8a9ab5">作弊</span>
-          <input type="number" :id="'st-gp-cheat-' + lv" min="0" max="100" step="0.1" style="width:74px"
+          <input type="text" inputmode="decimal" :id="'st-gp-cheat-' + lv" style="width:74px"
             :value="aiCheat(lv)"
             @input="setCheat(lv, $event.target.value)"
             @change="setCheat(lv, $event.target.value)">
           <span style="font-size:12px;color:#8a9ab5">欲望</span>
-          <input type="number" :id="'st-gp-aggr-' + lv" min="0" max="100" step="1" style="width:74px"
+          <input type="text" inputmode="numeric" :id="'st-gp-aggr-' + lv" style="width:74px"
             :value="aiAggr(lv)"
             @input="setAggr(lv, $event.target.value)"
             @change="setAggr(lv, $event.target.value)">

@@ -2,10 +2,37 @@
 // 战斗层 HUD 组件：保留旧 DOM id（facebar/speech/rann/countdown/tools/hud/aibad/
 // warn/keyecho/headav/ready/cover），探针零改动。数据接线在迁移后期逐块完成。
 // 生存败北三选项面板（#survend，2026-11-30 新增）：继续挑战/重新选人/放弃
+import { watch, nextTick } from 'vue';
 import { useSurvEndStore } from '../stores/survEnd.js';
 import { useEngErrStore } from '../stores/engErr.js';
+import { pushFocusables, popFocusables, setCancelHandler } from '../composables/useFocusNav.js';
 const survEnd = useSurvEndStore();
 const engErr = useEngErrStore();
+// 探针观测点（项目 __tf* 惯例）：headless 可 __tfSurvEnd.on=true 模拟弹窗
+window.__tfSurvEnd = survEnd;
+
+// ★ 2026-12-04 用户需求：失败弹窗要能用实体手柄/键盘/虚拟手柄选择。
+//   弹窗打开 → 把 2/3 个按钮注册成焦点网格（取消键=放弃/选人）；关闭 → 清焦点。
+watch(() => [survEnd.on, survEnd.kind], async ([on]) => {
+  // applyPad 只听 screen 变化，弹窗开/关要主动刷一次（virtual pad 显隐/导航模式）
+  try { window.__tfApplyPad && window.__tfApplyPad(); } catch { /* */ }
+  if (!on) { popFocusables(); return; }
+  await nextTick();
+  const ids = survEnd.kind === 'lose'
+    ? ['survend-retry', 'survend-reshuffle', 'survend-quit']
+    : ['survend-next', 'survend-reshuffle'];
+  const items = [];
+  ids.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (el) items.push({ el, group: 'survend', row: 0, col: i });
+  });
+  if (items.length) pushFocusables('survend', items, true);
+  // 取消（B/Esc）= 放弃（lose）/ 选人（win）
+  setCancelHandler(() => {
+    try { (survEnd.kind === 'lose' ? survEnd.giveUp() : survEnd.reshuffle()); } catch { /* */ }
+    return true;
+  }, 'survend');
+});
 </script>
 
 <template>

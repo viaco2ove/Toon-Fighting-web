@@ -128,16 +128,18 @@ function normalizeSettings(s) {
      *  注意与「画面滤镜」（CSS image-rendering，作用在 canvas 显示层）分层不同：
      *  这个作用在引擎内部渲染分辨率上。下一局生效（beginMatch 重写 user-config.ini）。 */
     videoSmooth: s.videoSmooth === true,
-    /** ★ 泛技能按键绑定（系统设置「键位配置」）：
-     *  技能条 4 个槽位各绑一个键（触发对应泛技能）+ 一个「换组」键（翻页）。
-     *  默认：键盘 P1 = 1/2/3/4 + q(换组)，P2 = 7/8/9/0 + p(换组)。
-     *  手柄：右摇杆上下左右选槽位，R3 换组（手柄部分由 useGamepad.js 监听，
-     *  这里只存键盘侧的键位；手柄侧不落 settings —— 引擎侧的 [Joystick_PN]
-     *  已把 R3 映射成 'menu'/'d' 等动作，技能条直接复用）。
-     *  键名用 KeyboardEvent.code（'Digit1'/'KeyQ'），与 settingsLabels.js 同口径。 */
+    /** ★ 泛技能按键绑定（系统设置「键位配置」+「手柄」页，2026-12-04 扩展）：
+     *  技能条 4 个槽位各绑一个输入 + 一个「换组」键（翻页）。
+     *  键盘：P1 = 1/2/3/4 + q(换组)，P2 = 7/8/9/0 + p(换组)，键名 KeyboardEvent.code。
+     *  手柄（p1Pad/p2Pad 等）：2026-12-04 起可配置（手柄页录制，写引擎槽名），
+     *    默认 右摇杆↑↓←→ = 技1-4 直接触发、R3 = 换组；
+     *    名称空间与 gamepad.mapP* 相同（'A'/'LB'/'RS'/'RS_Y-'…，轴名见 useGamepad AXIS_TO_ENGINE）。
+     *    旧行为（右摇杆上下循环切槽）已升级为「每方向=一个槽」直触，语义与键盘一致。 */
     skillKeys: (function () {
       const v = s.skillKeys || {};
       const norm = (x, dflt) => (typeof x === 'string' && x ? x : dflt);
+      const PAD_DFLT = ['RS_Y-', 'RS_Y+', 'RS_X-', 'RS_X+'];
+      const padArr = (arr, base) => [0, 1, 2, 3].map((i) => norm(arr && arr[i], base[i]));
       return {
         p1: [norm(v.p1 && v.p1[0], 'Digit1'), norm(v.p1 && v.p1[1], 'Digit2'),
              norm(v.p1 && v.p1[2], 'Digit3'), norm(v.p1 && v.p1[3], 'Digit4')],
@@ -145,6 +147,10 @@ function normalizeSettings(s) {
         p2: [norm(v.p2 && v.p2[0], 'Digit7'), norm(v.p2 && v.p2[1], 'Digit8'),
              norm(v.p2 && v.p2[2], 'Digit9'), norm(v.p2 && v.p2[3], 'Digit0')],
         p2Next: norm(v.p2Next, 'KeyP'),
+        p1Pad: padArr(v.p1Pad, PAD_DFLT),
+        p1PadNext: norm(v.p1PadNext, 'RS'),
+        p2Pad: padArr(v.p2Pad, PAD_DFLT),
+        p2PadNext: norm(v.p2PadNext, 'RS'),
       };
     })(),
     /** ★ 手柄配置（系统设置「手柄」页）：

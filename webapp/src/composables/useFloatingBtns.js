@@ -2,8 +2,7 @@
 //   #rotbtn  横竖屏切换（点按=切方向；拖动=挪位置，位置记忆 toonfight:rot-v1）
 //   #uitog   手柄/技能键显隐（仅战斗/选人屏显示；点按=切 padui 或 selPadOn；
 //            拖动=挪位置，位置记忆 toonfight:ui-v1；resize 钳回视口防「转屏后消失」）
-import { useSettingsStore } from '../stores/settings.js';
-import { applyPad, padOn, toggleSelPad } from './usePadJoy.js';
+import { padShow, togglePadShow, toggleContentPad, isContentPadOn } from './usePadJoy.js';
 
 function toast(msg) {
   const el = document.getElementById('sel-toast');
@@ -98,29 +97,25 @@ export function installFloatingBtns() {
   clampBtn(rotEl, ROT_KEY);
   renderRot();
 
-  // ---- #uitog 手柄显隐 ----
+  // ---- #uitog 手柄显隐（2026-12-04：全界面常驻；点按=切全局虚拟手柄显隐，可拖动）----
   const uitogEl = document.getElementById('uitog');
   let renderUitog = () => {};
   if (uitogEl) {
+    // 内容页（设置/故事）默认隐藏手柄（避免压住控件）；球在内容页只切「本页临时显示」
+    const onContentPage = () => {
+      const s1 = document.getElementById('settings');
+      const s2 = document.getElementById('story');
+      return !!((s1 && s1.classList.contains('on')) || (s2 && s2.classList.contains('on')));
+    };
     renderUitog = () => {
-      const st = useSettingsStore();
-      uitogEl.classList.toggle('off', !st.battle.padui);
-      uitogEl.lastElementChild.textContent = st.battle.padui ? '手柄' : '隐藏';
+      const on = onContentPage() ? (padShow.value && isContentPadOn()) : padShow.value;
+      uitogEl.classList.toggle('off', !on);
+      uitogEl.lastElementChild.textContent = on ? '手柄' : '隐藏';
     };
     attachDrag(uitogEl, UITOG_KEY, () => {
-      const st = useSettingsStore();
-      const selEl = document.getElementById('select');
-      // 选人屏：切的是选人屏自己的手柄显隐（selPadOn，走 usePadJoy 的 padOn ref）
-      if (selEl && selEl.classList.contains('on') && !window.__tfEngineStarted) {
-        toggleSelPad();
-        toast(padOn.value ? '选人屏手柄已显示' : '选人屏手柄已隐藏');
-        return;
-      }
-      st.battle.padui = !st.battle.padui;
-      st.save();
+      const on = onContentPage() ? toggleContentPad() : togglePadShow();
       renderUitog();
-      applyPad();
-      toast(st.battle.padui ? '手柄与技能键已显示' : '手柄与技能键已隐藏');
+      toast(on ? '虚拟手柄已显示（点球可再隐藏）' : '虚拟手柄已隐藏');
     });
     try {
       const p = JSON.parse(localStorage.getItem(UITOG_KEY) || 'null');

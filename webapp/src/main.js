@@ -7,6 +7,7 @@ import { installEngineConsoleHook } from './composables/useCombatBridge.js';
 import { installCapacitorFetchShim } from './composables/capacitorShim.js';
 import { installBattleLayer } from './composables/battleLayer.js';
 import { installPad } from './composables/usePadJoy.js';
+import { installUiNav } from './composables/useUiNav.js';
 import { installSkillKeys, installSkillPadWatch } from './composables/useSkillKeys.js';
 import { installHeadAv } from './composables/battleExtras.js';
 import { installPackPick, loadBaseChars } from './composables/usePackPick.js';
@@ -26,6 +27,7 @@ app.use(createPinia());
 app.mount('#app');
 // 手柄/资产集弹窗/菜单/故事面板事件依赖组件渲染出的 DOM —— 挂载后装配
 installPad();
+installUiNav(); // 2026-12-04 键盘/实体手柄 → 界面焦点导航
 installPackPick();
 installWatchdog();
 installBmenu();
