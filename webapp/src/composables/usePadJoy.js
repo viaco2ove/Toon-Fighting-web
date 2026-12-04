@@ -90,13 +90,15 @@ export function applyPad() {
   padEl.classList.toggle('selmode', selOn);
   padEl.classList.toggle('navmode', survOn || (!engineStartedFlag && (selOn || navScreen)));
   padEl.classList.toggle('on', showPadHere);
-  // 技能条显隐（旧 l.3683 口径：战斗中 + 手柄 UI 开 + 该角色有招式才显示）
+  // 技能条显隐（旧 l.3683 口径：战斗中 + 手柄 UI 开 + 该角色有招式才显示）。
+  // ★ 2026-12-05 用户实锤：技能条（泛技能按键）也算手柄 UI 的一部分——
+  //   悬浮球隐藏手柄时要连它一起藏（键盘 1/2/3/4 快捷键不受影响，只是不显示）。
   const skillsEl = document.getElementById('skills');
   if (skillsEl) {
     // 招式数量不直接问 useMoves（它 import 本文件的 injectKey → 循环依赖），
     // 看技能条自己的内容：有按钮=有招式（renderSkills 已按口径渲染）
     const has = skillsEl.children.length > 0;
-    skillsEl.classList.toggle('on', inBattle && st.battle.padui && has);
+    skillsEl.classList.toggle('on', inBattle && padShow.value && st.battle.padui && has);
   }
   // ★悬浮球「手柄/隐藏」：除载入屏外全部界面常驻（2026-12-04 用户需求）
   const uitog = document.getElementById('uitog');

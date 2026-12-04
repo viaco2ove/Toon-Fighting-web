@@ -4,6 +4,8 @@
 // 用法：
 //   node serve.cjs [port]                        # 纯本地（形态 A）
 //   node serve.cjs [port] --conn                 # 联动后端（读 .env，形态 B）
+//   node serve.cjs [port] --build                # 先打包 Vue（webapp/ → dist/）再起服务
+//                                                #   --build 强制重编；--build-if 源码比 dist/ 新才编
 //   node serve.cjs -- --story <故事名> --conn    # 直达故事会话（形态 C）
 //   node serve.cjs --chrome [port]               # Chrome/Edge app 模式（无地址栏独立窗口）
 //   node serve.cjs --gui [port]                  # Electron 外壳（tools/gui/electron，真桌面应用窗口）
@@ -34,7 +36,7 @@ const { buildSpeechRequest, cleanLine } = require('./server/lib/speech-agent.cjs
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const ROOT = __dirname;
 const PLUGIN_ID = 'com.viaco.toon-fighting';
@@ -100,6 +102,79 @@ let storyName = '';
   if (i !== -1 && src[i + 1] && !src[i + 1].startsWith('--')) {
     storyName = src.slice(i + 1).join(' ').split(/\s+--/)[0].trim();
   }
+}
+
+// --build / --build-if：启动前把 Vue 前端（webapp/）打包到仓库根 dist/。
+// serve.cjs 本身只是静态服务器，它 serve 的 /dist/index.html 是 vite 的产物，
+// 不自己编译 —— 改了 webapp/src 不重新 build，浏览器拿到的是旧 bundle。
+//   --build     强制重编（无论源码是否更新）
+//   --build-if  只在 webapp/src 比 dist/ 新（或 dist/ 不存在）时才编，省时间
+const BUILD = allArgs.includes('--build');
+const BUILD_IF = allArgs.includes('--build-if');
+
+const WEBAPP_DIR = path.join(ROOT, 'webapp');
+const DIST_DIR = path.join(ROOT, 'dist');
+
+// 递归取 webapp/src 下最新的 mtime（源码是否比产物新的判据）
+function newestMtime(dir) {
+  let newest = 0;
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    let mt = 0;
+    try { mt = e.isDirectory() ? newestMtime(p) : fs.statSync(p).mtimeMs; } catch { continue; }
+    if (mt > newest) newest = mt;
+  }
+  return newest;
+}
+
+// 跑 vite build：优先用 webapp/node_modules/.bin/vite，缺失则回落到仓库根 node_modules。
+// 用 spawnSync 而不是 execSync，是为了拿到 vite 自己的退出码而不是 shell 的。
+function runViteBuild() {
+  const candidates = [
+    path.join(WEBAPP_DIR, 'node_modules', '.bin', 'vite.cmd'),
+    path.join(WEBAPP_DIR, 'node_modules', '.bin', 'vite'),
+    path.join(ROOT, 'node_modules', '.bin', 'vite.cmd'),
+    path.join(ROOT, 'node_modules', '.bin', 'vite'),
+  ];
+  const bin = candidates.find(p => fs.existsSync(p));
+  if (!bin) {
+    console.error('[build] 找不到 vite 可执行文件：' + candidates.join(' / '));
+    console.error('[build] 请先在 webapp/ 执行 npm install');
+    return false;
+  }
+  console.log('[build] 打包 Vue：' + path.relative(ROOT, WEBAPP_DIR) + ' → ' + path.relative(ROOT, DIST_DIR) + '/');
+  const r = spawnSync(bin, ['build'], {
+    cwd: WEBAPP_DIR,
+    stdio: 'inherit',
+    shell: process.platform === 'win32', // .cmd 需要 shell
+  });
+  if (r.error) { console.error('[build] 启动 vite 失败：' + r.error.message); return false; }
+  if (r.status !== 0) { console.error('[build] vite build 失败（exit ' + r.status + '）'); return false; }
+  return true;
+}
+
+// 是否需要打包：--build 永远要；--build-if 只在源码比 dist/ 新时才要
+function shouldBuild() {
+  if (BUILD) return true;
+  if (!BUILD_IF) return false;
+  if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) return true;
+  const srcMt = newestMtime(path.join(WEBAPP_DIR, 'src'));
+  const outMt = newestMtime(DIST_DIR);
+  return srcMt > outMt;
+}
+
+// 启动前打包。构建失败时：报错但仍然起服务（serve 旧的 dist/，不至于整个起不来）。
+function maybeBuild() {
+  if (!shouldBuild()) return;
+  if (!fs.existsSync(WEBAPP_DIR)) {
+    console.error('[build] 没有 webapp/ 目录，跳过 Vue 打包');
+    return;
+  }
+  const ok = runViteBuild();
+  if (ok) console.log('[build] Vue 打包完成');
+  else console.error('[build] Vue 打包失败，继续用现有 dist/（如有）起服务');
 }
 
 // ---------- .env ----------
@@ -1129,6 +1204,10 @@ const MIME = {
   '.sff': 'application/octet-stream', '.def': 'text/plain; charset=iso-8859-1', '.cns': 'text/plain; charset=iso-8859-1',
   '.cmd': 'text/plain; charset=iso-8859-1', '.air': 'text/plain; charset=iso-8859-1', '.snd': 'application/octet-stream',
 };
+
+// ---------- 启动前打包 Vue（--build / --build-if）----------
+// 放在 createServer 之前：这样 / 的 302 → /dist/index.html 一定拿到刚编出来的产物。
+maybeBuild();
 
 http.createServer((req, res) => {
   const rawUrl = req.url || '/';

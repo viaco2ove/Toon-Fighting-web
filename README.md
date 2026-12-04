@@ -26,6 +26,32 @@ node serve.cjs 8200 --conn
 Node ≥ 18 即可，无需安装依赖。建议用独立的 Chrome / Edge 窗口游玩（WebGL 硬件加速），
 不要用 IDE 内嵌浏览器（软件渲染会掉帧，且窗口失焦时浏览器会把帧循环降到 1fps）。
 
+## Vue 前端打包
+
+界面源码在 `webapp/`（Vue 3 + Vite），`serve.cjs` **只是静态服务器 + BFF 代理，自己不编译**。
+访问 `/` 时它 302 跳到 `/dist/index.html` —— 那是 vite 的构建产物。
+改了 `webapp/src` 不重新 build，浏览器拿到的还是旧 bundle。
+
+手动打包（产物输出到仓库根 `dist/`）：
+
+```bash
+cd webapp && npm install && npm run build
+```
+
+或者让 `serve.cjs` 在启动前自动打包：
+
+| 参数 | 作用 |
+|---|---|
+| `--build` | 启动前强制重编 Vue（无论源码是否更新） |
+| `--build-if` | 只在 `webapp/src` 比 `dist/` 新（或 `dist/` 不存在）时才编，省时间 |
+
+```bash
+node serve.cjs 8201 --conn --build     # 打包 + 起服务
+node serve.cjs 8201 --conn --build-if  # 源码更新了才打包
+```
+
+打包失败不会阻断启动：报错后继续用现有 `dist/` 起服务（没有 `dist/` 则 `/` 不跳 302）。
+
 调试与开发的工程规范见 [AGENTS.md](AGENTS.md)。
 - 基础启动：node serve.cjs
 - 连接toonflow-game-app 后端：node serve.cjs --conn

@@ -91,6 +91,9 @@ let skillCdTimer = null;
 export function renderSkills() {
   const root = document.getElementById('skills');
   if (!root) return;
+  // 渲染完要把显隐重同步一遍（#skills 的 on 类真源在 applyPad：战斗中+全局手柄
+  // 开关+padui+有招式——技能条异步装载，渲染晚于 applyPad 时类名会停在旧状态）
+  const resync = () => { try { window.__tfApplyPad && window.__tfApplyPad(); } catch { /* */ } };
   const battle = useBattleStore();
   const st = useSettingsStore();
   const id = battle.curP1;
@@ -107,9 +110,10 @@ export function renderSkills() {
     b.textContent = '读取招式…';
     b.disabled = true;
     root.appendChild(b);
+    resync();
     return;
   }
-  if (!moves.length) return; // 解析成功但无接线指令——不显示废钮
+  if (!moves.length) { resync(); return; } // 解析成功但无接线指令——不显示废钮
   const SKILLS_PER_PAGE = 4;
   const pages = Math.max(1, Math.ceil(moves.length / SKILLS_PER_PAGE));
   const page = Math.min(Number(root.dataset.page || 0), pages - 1);
@@ -169,5 +173,6 @@ export function renderSkills() {
     renderSkills();
   });
   root.appendChild(t);
+  resync();
 }
 
