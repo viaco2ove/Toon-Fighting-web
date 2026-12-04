@@ -1047,6 +1047,7 @@
     #pad .bt{transform:scale(.55);right:63px; width: 189px;}
     #pad .stbtn{transform:translateX(-50%) scale(.55);bottom:8px}
     #tools {flex-direction: row-reverse;}
+    #tools button {padding: 6px 5px;}
   }
 
   /* ---------- 系统设置 ---------- */
