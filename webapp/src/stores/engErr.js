@@ -33,6 +33,8 @@ export const useEngErrStore = defineStore('engErr', {
       this.retry = retry || null;
       this.on = true;
       window.__tfEngErr = Date.now(); // 探针观测点
+      // ★黑匣子：错误面板打开（= 静默恢复已耗尽）留痕
+      import('../composables/useBlackbox.js').then(({ bb }) => bb('engerrOpen', { reason }));
     },
     close() { this.on = false; },
 
@@ -61,6 +63,8 @@ export const useEngErrStore = defineStore('engErr', {
       this.on = false;
       this.autoTries++;
       try { sessionStorage.setItem('tf-engerr-tries', String(this.autoTries)); } catch { /* 隐私模式忽略 */ }
+      // ★黑匣子：静默恢复留痕
+      import('../composables/useBlackbox.js').then(({ bb }) => bb('recover', { try: this.autoTries }));
       const ros = this._roster();
       try {
         const { restartEngineInPlace } = await import('../composables/restartEngine.js');

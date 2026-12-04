@@ -146,13 +146,19 @@ export function installWatchdog() {
     // 画面还在变化（亮度变了或非纯黑）→ 引擎在动
     if (Math.abs(lum - blackLastLum) > 0.5 || lum >= 25) blackLastChange = Date.now();
     blackLastLum = lum;
+    // ★ 2026-12-05 用户复测实锤（「只修了闪屏，打着打着进加载中还在」）：
+    //   「画面黑+静止」不足以判死——超必杀暗场/慢镜头演出期间引擎活着（TF_TL
+    //   心跳在走）。加「引擎心跳停跳」判据：TF_TL 心跳停 >2s 才允许计入黑屏，
+    //   心跳还在的黑场一律是演出，复位 blackRun。
+    const heartAt = window.__tfFrameAt || 0;
+    const heartDead = !heartAt || (Date.now() - heartAt) > 2000;
     const still = Date.now() - blackLastChange;
-    if (lum < 25 && still > 2000) blackRun++; else blackRun = 0;
+    if (lum < 25 && still > 2000 && heartDead) blackRun++; else blackRun = 0;
     if (blackRun >= 8) {   // ★ 4s（原 2s）： darken 类特效/慢镜头的余量
       blackHandled = true;
-      console.warn('[tf] rs=2 中画面持续黑且无变化（lum=' + lum.toFixed(0) + '），挂「加载中」过渡');
+      console.warn('[tf] rs=2 中画面持续黑且无变化（lum=' + lum.toFixed(0) + '，心跳停跳=' + heartDead + '），挂「加载中」过渡');
       // 盖上加载中过渡（不让玩家盯死黑屏），reload 交给 engineGone 链
-      settleCleanup(true);
+      settleCleanup(true, 'blackDetect');
       window.__tfBlackAt = Date.now(); // 探针观测点
       engineGone('画面已黑屏');
     }
@@ -200,8 +206,15 @@ export function engineGone(reason) {
   if (engineGoneDone || !engineStartedFlag) return;
   engineGoneDone = true;
   window.__tfEngineGone = Date.now(); // 探针观测点：发生时间戳
+  // ★黑匣子：自愈触发必须留痕（PLU110 console 进不了 logcat，事后只能靠这个还原）
+  import('./useBlackbox.js').then(({ bb }) => bb('engineGone', {
+    reason, settled: !!window.__tfMatchSettled, overN: window.__tfOverN || 0,
+    rs: window.__tfRs, runCalls: window.__tfRunCalls || 0,
+  }));
   const hadKover = (window.__tfOverN || 0) > 0;
-  const totalWait = hadKover ? 6000 : 2200;
+  // ★ 2026-12-05 用户复测：6s 在慢机（PLU110）+ OPPO 冻结恢复的干扰下不够宽裕，
+  //   正常结算被 selfHeal 抢跑成「进加载中直接开新一局」。KO 后的退出等满 10s。
+  const totalWait = hadKover ? 10000 : 2200;
   const t0 = Date.now();
   const waitTimer = setInterval(async () => {
     if (window.__tfMatchSettled) {

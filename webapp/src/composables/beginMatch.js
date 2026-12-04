@@ -117,6 +117,10 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   // 二阶段（stage2 佐助）只在结算过渡用 —— 迁移漏项（2026-12-01 用户报「加载中界面没了」）
   const readyEl = document.getElementById('ready');
   if (readyEl) { readyEl.classList.remove('stage2'); readyEl.classList.add('on'); }
+  // ★黑匣子：开局 + 挂加载留痕（caller=beginMatch）
+  import('./useBlackbox.js').then(({ bb }) => bb('readyOn', {
+    caller: 'beginMatch', p1: p1List.join(','), p2: p2List.join(','), ai: aiVal, mode: location.search.slice(0, 80),
+  }));
   const canvasEl = document.getElementById('ikemen-canvas');
   if (canvasEl) canvasEl.classList.add('on');
   const toolsEl = document.getElementById('tools');

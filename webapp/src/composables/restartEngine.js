@@ -103,6 +103,8 @@ export async function restartEngineInPlace(o = {}) {
     await beginMatch(p1, p2, o.ai != null ? o.ai : 3, o.p1Ai || 0);
     window.__tfRestartAt = Date.now(); // 探针观测点：同页重启完成时刻
     console.log('[tf] 同页重启引擎完成（复用 wasm Module + VFS 内存缓存，第 ' + window.__tfRestartCount + ' 局）');
+    // ★黑匣子：同页重启完成留痕
+    import('./useBlackbox.js').then(({ bb }) => bb('restart', { round: window.__tfRestartCount, p1: p1.join(','), p2: p2.join(','), ai: o.ai }));
     return true;
   } catch (e) {
     console.warn('[tf] 同页重启失败，回退整页 reload', e);

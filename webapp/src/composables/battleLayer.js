@@ -128,7 +128,7 @@ export function showResult(msg, winnerSide) {
 }
 
 /** 结算收尾（旧 settleCleanup）：摘头像 + 可选「加载中」过渡 */
-export function settleCleanup(showLoading) {
+export function settleCleanup(showLoading, why) {
   if (!settleCleanupDone) {
     settleCleanupDone = true;
     try {
@@ -141,6 +141,8 @@ export function settleCleanup(showLoading) {
     try {
       const readyEl = document.getElementById('ready');
       if (readyEl) { readyEl.classList.add('stage2'); readyEl.classList.add('on'); }
+      // ★黑匣子：记录「谁挂的加载中」（matchResult=正常结算过渡 / blackDetect=黑屏探测器）
+      import('./useBlackbox.js').then(({ bb }) => bb('readyOn', { caller: 'settleCleanup', why: why || '', settled: !!window.__tfMatchSettled, overN: window.__tfOverN || 0, rs: window.__tfRs }));
     } catch (e) { /* 过渡失败不影响结算 */ }
   }
 }
@@ -184,7 +186,7 @@ export async function onMatchResult(winner) {
   if (matchSettled) return;
   matchSettled = true;
   window.__tfMatchSettled = winner; // 探针观测点
-  settleCleanup(true);
+  settleCleanup(true, 'matchResult');
   const q = new URLSearchParams(location.search);
   const MODE = shared.MODE;
   if (MODE === 'survival') {
@@ -296,6 +298,8 @@ export function revealBattle() {
   revealBattle._done = true;
   const readyEl = document.getElementById('ready');
   if (readyEl) readyEl.classList.remove('on');
+  // ★黑匣子：揭幕（加载中撤下的唯一入口）——和 readyOn 配对看「加载挂了多久」
+  import('./useBlackbox.js').then(({ bb }) => bb('reveal', { settled: !!window.__tfMatchSettled }));
   const canvas = document.getElementById('ikemen-canvas');
   if (canvas) canvas.classList.add('on');
   window.__tfFightReady = true;

@@ -78,6 +78,10 @@ export function installEngineConsoleHook() {
       if (tli !== -1) {
         const rsM = /rs=(\d+)/.exec(line.slice(tli));
         if (rsM) window.__tfRs = Number(rsM[1]);
+        // ★引擎心跳：combatfx 每 6 帧打一条 TF_TL——这条时间戳停跳 = 引擎逻辑
+        //   真的死了（os.Exit/冻结/上下文丢失）；画面黑但心跳在 = 只是暗场演出。
+        //   黑屏探测器（useWatchdog）靠它把「暗场演出」从死亡判据里排除。
+        window.__tfFrameAt = Date.now();
       }
     } catch { /* 信号解析失败不影响游戏 */ }
     return orig(...args);
