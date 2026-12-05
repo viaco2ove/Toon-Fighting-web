@@ -29,6 +29,23 @@ export async function preloadSurvival() {
 const pickN = (arr) => Array.isArray(arr) && arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
 const pickAny = (v) => Array.isArray(v) ? pickN(v) : (v || null);
 
+/** ★ 生存「当前关」唯一解析口径（2026-12-05 用户实锤根治）：
+ *    survPick 内存通道（弹窗继续/重新开始的 SPA 链）→ URL stage（auto=1 直启 /
+ *    同页重启链）→ **存档进度 stage** → 1。
+ *  此前选人屏各处各自读「通道 / URL 否则 1」，一经过整页跳转（结算面板「选人」/
+ *  「重新选人」、换人重打、重开 app）通道清空、URL 又没带 stage → 无脑回落第 1 关，
+ *  存档写着第 6 关也从第 1 关打；赢一场还会把进度指针改写成 2。
+ *  存档口径（survivalProgress.saveSurvProgress）：stage 恒为「下一关要打的关」
+ *  （赢=+1、输=保留），所以直接拿来续关是对的；「重新开始」会把它写回 1。 */
+export function survStageNow() {
+  if (shared.survStage) return Number(shared.survStage) || 1;
+  const u = Number(new URLSearchParams(location.search).get('stage') || 0);
+  if (u >= 1) return u;
+  let s = 0;
+  try { const rec = useSurvStore().progress; s = rec ? Number(rec.stage) : 0; } catch { /* store 未就绪 */ }
+  return s >= 1 ? s : 1;
+}
+
 /** 生存旁白（旧 l.3844 survNarr）：Boss 登场白优先 → stages 关卡白 → 默认池 */
 export function survNarr(kind) {
   const c = survCfg();
@@ -45,7 +62,7 @@ export function survCfg(stageOverride) {
   //   （restartEngineInPlace 里 survEnemies 在 replaceState 之前调用）→ 读旧 URL
   //   会把「下一关」的对手抽成「上一关」的 boss/编队（第 4 关刷出第 3 关 mini boss）。
   //   加 stageOverride 参数：重抽方在 replaceState 前就把目标关传进来。
-  const stage = Number(stageOverride ?? (new URLSearchParams(location.search).get("stage") || 1));
+  const stage = Number(stageOverride ?? survStageNow());
   const bosses = cfg.bosses || {};
   let boss = null;
   for (const k of ['mini', 'mid', 'final']) {
@@ -120,7 +137,7 @@ const ENEMY_CACHE = new Map();   // key → [{id}]
 
 function enemyCacheKey(p1Ids, stageOverride) {
   // ★ stageOverride 同 survCfg：重抽发生在 URL replaceState 之前，读旧 URL 会跨关串缓存
-  const stage = Number(stageOverride ?? (new URLSearchParams(location.search).get("stage") || 1));
+  const stage = Number(stageOverride ?? survStageNow());
   return stage + '|' + (Array.isArray(p1Ids) ? p1Ids.join(',') : '');
 }
 

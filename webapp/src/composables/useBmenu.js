@@ -254,6 +254,9 @@ export function installBmenu() {
 
   // 换人重打（旧 l.7221 口径）：带 ?mode= 重新加载 → 回选人屏重选角色。
   // 迁移漏项（2026-12-01 用户实报「点击没有效果」）：这个按钮一直没人挂监听。
+  // ★ 2026-12-05 用户实锤（「第 2 关赢了点换人，看见的是第一关」）：关数不靠 URL 带——
+  //   选人屏统一走 survival.survStageNow()（通道 → URL → 存档进度），存档 stage 就是
+  //   本局关数。URL 里塞 stage 反而会残留：不刷页切到别的故事后把旧关数带过去。
   const btnChange = document.getElementById('btn-change');
   if (btnChange) btnChange.addEventListener('click', () => {
     const p = new URLSearchParams();

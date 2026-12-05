@@ -9,7 +9,7 @@ import { usePackStore } from '../stores/pack.js';
 import { useSurvStore } from '../stores/surv.js';
 import { useSettingsStore } from '../stores/settings.js';
 import { poolByKey, packCharPool, resolveSlots } from '../composables/useSelectLogic.js';
-import { survCfg, survEnemies, preloadSurvival } from '../composables/survival.js';
+import { survCfg, survEnemies, preloadSurvival, survStageNow } from '../composables/survival.js';
 import * as survProg from '../composables/survivalProgress.js';
 import { useSurvPickStore } from '../stores/survPick.js';
 import { playAnim, loadAnim } from '../composables/useEntityAnim.js';
@@ -452,9 +452,10 @@ const bar2 = computed(() => barOf(2));
 // ---- p2cap / survbar ----
 const p2cap = computed(() => {
   if (!survival.value) return '对手';
-  // stage 优先 shared.survStage（survPick SPA 链），回落 URL（auto=1 直启链）再回落 1
-  const sStage = shared.survStage
-    || Number(new URLSearchParams(location.search).get('stage') || 1);
+  // ★ 关数走唯一口径 survStageNow（通道 → URL → 存档进度 → 1）：
+  //   整页跳转进选人屏（结算「选人」/换人重打/重开 app）时通道已清空，回落存档进度
+  //   而不是第 1 关（2026-12-05 用户实锤：赢了第二关点选人，被扔回第一关）
+  const sStage = survStageNow();
   const sc = survCfg();
   return '对手' + (sStage > 1 ? ' · 第 ' + sStage + ' 关' : '') + (sc && sc.boss ? ' · ' + sc.boss.title : '（随机）');
 });

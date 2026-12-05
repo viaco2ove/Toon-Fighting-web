@@ -60,11 +60,16 @@ export const useAppStore = defineStore('app', {
         let ai = this.selDifficulty();
         if (shared.MODE === 'survival') {
           try {
-            const { survAiAt } = await import('../composables/survival.js');
-            // stage 来源优先级：survPick 内存通道（SPA 链）→ URL（auto=1 直启链）→ 默认 1
-            const stage = shared.survStage
-              || Number(new URLSearchParams(location.search).get('stage') || 1);
+            const { survAiAt, survStageNow } = await import('../composables/survival.js');
+            // ★ 2026-12-05：关数走唯一口径 survStageNow（通道 → URL → 存档进度 → 1）。
+            //   此前是「通道 → URL → 1」：弹窗「继续」以外的入口（结算「选人」/换人重打/
+            //   重开 app）一整页跳转就回落第 1 关——存档写着第 6 关也从第 1 关打。
+            const stage = survStageNow();
             ai = survAiAt(stage);
+            // 本局关数同步进 URL（不刷新页面）：战斗期间按 URL 取关数的地方——结算
+            // 记进度 / 换人重打 / 继续挑战兜底 / 台词按关——在不刷页开打这条链上才拿得到。
+            // 漏了它 = 赢一场把存档进度按「第 1 关」改写成 2（真机实锤 6 → 2）。
+            this.syncStageUrl(stage);
           } catch { /* 走用户难度兜底 */ }
         }
         shared.survStage = 0; // 一次性通道，用完即清
@@ -78,6 +83,15 @@ export const useAppStore = defineStore('app', {
         }
         beginMatch(rs.p1, rs.p2, ai, p1Ai);
       });
+    },
+    /** 把本局生存关数写进地址栏（replaceState，不刷新）：只动 stage，其余参数原样保留 */
+    syncStageUrl(stage) {
+      try {
+        const q = new URLSearchParams(location.search);
+        if (q.get('stage') === String(stage)) return;
+        q.set('stage', String(stage));
+        history.replaceState(null, '', location.pathname + '?' + q.toString());
+      } catch { /* 地址栏不可写时按旧口径 */ }
     },
     /** 主界面模式按钮 / 顶栏页签 → 进选人屏（生存有进度先弹窗） */
     enterMode(mode) {

@@ -14,6 +14,7 @@ import { useBattleStore } from './battle.js';
 import { useSettingsStore } from './settings.js';
 import { teardownEngine } from '../composables/useEngine.js';
 import { shared } from '../state/shared.js';
+import { survAiAt } from '../composables/survival.js';
 
 /** 跳转出口（可被探针替换以拦截 location.href 赋值） */
 export function navigate(url) {
@@ -101,7 +102,12 @@ export const useSurvEndStore = defineStore('survEnd', {
       p.set('mode', mode);
       if (stage != null) p.set('stage', String(stage));
       const ros = this._roster();
-      p.set('ai', String(ros.ai));
+      // ★ 2026-12-05 黑匣子实锤：切关难度原来用 ros.ai（= battle.roster 快照，本局
+      //   的 ai）——「下一局」开第 3 关还带第 2 关的难度，关卡难度恒不递增。
+      //   改为生存模式按【目标关】用 survAiAt 现算（boss.ai/aiCfg/难度系数唯一真相）。
+      const isSurv = mode === 'survival' && stage != null;
+      const gotoAi = isSurv ? survAiAt(stage) : ros.ai;
+      p.set('ai', String(gotoAi));
       // 编队写回 URL（p1/p1a/p1b + p2/p2a/p2b）——autoStart 直接读这几个键开打
       const put = (base, list) => {
         (list || []).slice(0, 3).forEach((v, i) => {
@@ -125,7 +131,7 @@ export const useSurvEndStore = defineStore('survEnd', {
         const ok = await restartEngineInPlace({
           mode,
           stage,
-          ai: ros.ai,
+          ai: gotoAi,
           p1Ai,
           p1: ros.p1,
           p2: keepP2 ? ros.p2 : [],
