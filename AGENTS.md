@@ -82,7 +82,7 @@ Node 版本 v22.23.2，直接跑，不需要装依赖。
 2. **AI 等级 0 = 人类控制，但角色包自带"野 AI"必须用 Ailevel 闸关掉。**
    两层缺一不可：
    - 引擎层：`setCom(n, 0)` 且必须在角色创建前生效（`main.lua` 的 `f_commandLine` 里先 `setCom(1,0)/setCom(2,0)` 再进 per-player 循环，循环内 `setCom` 先于 `selectChar`）。`controller` 在 `newChar` 时刻按 `aiLevel != 0` 定死，事后 setCom 不改 controller。
-   - 角色层：Hinako / Rugal2nd / K' / Lin 的 AI Start 块原来是 `RoundState=2 && 敌人活着 → var(59)=1`，不看 Ailevel，会把"人类"角色照样打成电脑。四个文件已各加一行 `TriggerAll = Ailevel > 0`（带 `;[toon]` 注释）：练习模式（Ailevel=0）AI 关死，正式对战（Ailevel>0）不受影响。补丁脚本 `.cache/scripts/patch-char-ai.mjs`，新角色包要跑一遍。
+   - 角色层：Hinako / Rugal2nd / K' / Lin 的 AI Start 块原来是 `RoundState=2 && 敌人活着 → var(59)=1`，不看 Ailevel，会把"人类"角色照样打成电脑。四个文件已各加一行 `TriggerAll = Ailevel > 0`（带 `;[toon]` 注释）：练习模式（Ailevel=0）AI 关死，正式对战（Ailevel>0）不受影响。入库处置脚本 **`.zcode/skills/wildai-scan/templates/patch-char-ai.mjs`**（野AI扫描+Ailevel闸+Krauser断根+manifest同步一条龙，见技能 wildai-scan 与机制 16；旧 `.cache/scripts/` 已清理），新角色包要跑一遍。
 
 3. **窗口被遮挡会整体死锁。**
    浏览器停掉 rAF → 引擎 `refresh()` 忙等帧通道 → wasm 主线程卡死。表现就是「画面冻结 / 像卡死 / 帧率约 2 帧/秒」。headless 与可见窗口都复现，`Page.bringToFront`、Win32 `SetForegroundWindow` 只能短暂缓解。**调试和游玩都必须保持窗口最前。**
@@ -142,6 +142,12 @@ Node 版本 v22.23.2，直接跑，不需要装依赖。
    - 层级：#hudav z-index 29，**在开场键位提示条 #hud(30) 之下是既有设计**（提示条 12s 淡出，一直压在引擎左上角）；像素采样探针必须先摘 #hud。**盖板不能加 border-radius**——3px 圆角会在四个角各裁出一个弧外小角露出底下画布（engineportrait 实锤）；盖板必须是直角。
    - 原生 APK：图片必须走 `resolveImgSrc` blob 链（同悬浮头像）；MUGEN 精灵头像加 `.mug` 像素化、toonflow 头像不加（192px 缩小图像素化会出锯齿）。观测点 `window.__tfHudAv()`。探针 `.cache/pc-headless-hudav.mjs`（两局真实对局：注入彩色 dataURL 故事头像断言覆盖/几何/像素/两侧换人跟随/同页重开复位/竖屏重排）。
 
+16. **Krauser 系包的 helper 野AI 会真实点亮（2026-12-05 用户报「关闭野AI+简单难度，裁判仍猛放招连招」）。**
+   - CaipanKFM@末世 / QiShiKFM@赦夜 / LuChuanKFM@通天 三包的 `Krauser.cmd` 字节级一致（md5 358e56d7），带「反人控 helper」野AI：roundstate=2 生成 keyctrl=1 的 helper(10000)，root `[State -1, AI]` VarSet var(59)=5 的 **trigger52=`NumHelper(10000)&&Helper(10000),var(59)` 绕开 v3.9 的 tfPickCheatCmd**（那只屏蔽作弊指令抽取）；点亮后 94 个出招块全套 boss 连招开跑（实测 ai=2 原版 75s 内 25击/1962伤/1KO）。94 块中 59 个是 `!var(59)` 人控普通技块（var(59)=0 时成立，人控/AI作弊抽中普通键仍可用）、其余是野AI块。
+   - 修法=**包内静态断根**：`[State -1, AI]` VarSet 块加 `triggerall = 0`（`;[toon]` ASCII 注释；cmd 是 latin1/Shift-JIS 混合字节，node latin1 读写保字节）。人控块不受影响；**勾「职业级野AI」checkbox 对这三包无效**（VarSet 已堵死，要恢复原味 revert 补丁）。脚本 `.cache/patch-wildai-krauser.mjs`、开关 `.cache/toggle-wildai-patch.mjs`、备份 `.cache/bak/wildai-krauser-20261205/`。
+   - **改 cmd 必须同步资产集 manifest.json 的 files 表 + bump stamp**（改后 local86/local94/local7），手机端资产集是独立数据要 push-pack 重推三包。对照探针 `.cache/probe-wildai-caipan.mjs <label> [secs] [ai] [P2charId]`（hook console.log 统计 TF_HIT:v=1；KO 后前端 6s reload 丢 window 数据 → 每 3s 抄快照取最大）；人控冒烟 `.cache/smoke-caipan-human.mjs`。补丁后 ai=2 → 2击/178伤/0KO，低于赵大川 ai=2 的 9击/344伤（裁判不再独猛）。
+   - 教训：①「helper 与 root 同帧同输入 → 玩家判定必然抢先自灭 → 野AI不可能点亮」的推演被实测推翻（时序竞争实际发生）——**推演必须让位给实测**；②Git Bash 的 grep 在中文路径下全是假阴性（报错被 2>/dev/null 吞掉后 0 输出像 0 命中），**搜 MUGEN 包文本一律用 node latin1 读**。
+
 ## 键位
 
 - P1：`←↑↓→`，A=`z` B=`x` C=`c` X=`a` Y=`s` Z=`d`，Start=`Enter`，D=`q` W=`w`，Esc
@@ -159,7 +165,7 @@ CDP 探针脚本统一在 `.cache/scripts/`，运行方式 `node .cache/scripts/
 - `node cdp-input-test.mjs "<url>" <outDir> <port>` —— reload + 静置 + 按键 + 连拍，人控实验。
 - `node .cache/scripts/probe-p2.mjs <outDir> <port>` —— 按住 P2 左键 1.4 秒前后各拍一张，验证 P2 吃键盘。
 - `node .cache/scripts/watch-loop.mjs <outDir> <port> <secs> <interval>` —— 定时连拍不退出，低帧率长观察必用。
-- `node .cache/scripts/patch-char-ai.mjs` —— 给角色包 AI Start 块加 `Ailevel > 0` 闸（新角色包入库后跑一遍）。
+- `node .zcode/skills/wildai-scan/templates/patch-char-ai.mjs "<资产集根>" [--scan-only]` —— **野AI扫描与入库处置**（新角色包入库后跑一遍）：四类野AI特征识别 → krauser 自动断根（机制 16）/ standard 的 root 常时AI开关自动加 `Ailevel > 0` 闸（helper 上下文转人工）→ 资产集 manifest files 表同步 + bump stamp。改动前先 `--scan-only` 看分类报告。
 - `node .cache/scripts/verify-settings.mjs <outDir> <port> panel|match` —— 系统设置面板截图 + user-config.ini 注入/引擎回写验证（panel 走 home-settings 开面板；match 走 `?auto=1` 直启等 boot ready，不等主界面）。
 - `node .cache/scripts/lib/cdp.mjs` —— **共用的轻量 CDP 客户端**（`launchEdge`/`connect`/`checker`）：起独立 user-data-dir 的 Edge、真实鼠标事件点击（`clickSel`）、视口模拟、断言收集。`--user-data-dir` 必须是绝对路径（相对路径 Edge 起不来）；清理进程时按 profile 目录名过滤，**不要误杀用户自己开着的 Edge**。
 - `node .cache/scripts/verify-ui.mjs <outDir> <cdpPort>` —— **界面全链冒烟**（连到已起的 Edge）：主界面→选人（预填/3 人编队）→练习开局（引擎起帧）→facebar/skills/pad/bmenu→无 JS 异常。起 Edge 用 `node .cache/tmp-launch.mjs <cdpPort>`（launchEdge 封装）。
