@@ -726,6 +726,25 @@
     #headav .ha .pic{width:38px;height:38px;font-size:14px}
   }
 
+  /* 引擎血条头像覆盖层（2026-12-05）：盖住引擎自绘的左上/右上 MUGEN 头像格，换成与头顶
+     悬浮头像同源的角色头像。位置与尺寸由 useHudAvatar.js 按画布 contain-fit 内容区实时
+     计算（几何口径见该文件头）。层级 29：在画布之上、开场键位提示条(30)与难度徽章(31)之下 */
+  #hudav{position:fixed;inset:0;z-index:29;display:none;pointer-events:none}
+  #hudav.on{display:block}
+  /* 不设圆角：引擎头像框是直角方框，圆角弧外的四个小角会露出底下的画布（3px 圆角=每角漏 3px） */
+  #hudav .hva{position:absolute;overflow:hidden;
+    background:linear-gradient(160deg,#1d2432,#0c0f16);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset}
+  #hudav .hva .pic{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(160deg,#2a3140,#12161f);border:3px solid #fff;
+    box-shadow:0 0 0 2px rgba(0,0,0,.5);font-weight:900;color:#e7ecf3;line-height:1}
+  #hudav .hva .pic i{font-style:normal}
+  #hudav .hva .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+  /* 只有 MUGEN 精灵头像（25×25 放大）要像素化；toonflow 头像是 192px 缩小，像素化会出锯齿 */
+  #hudav .hva .pic img.mug{image-rendering:pixelated}
+  /* ★P2 外圈白→红（同头顶悬浮头像与头像条口径） */
+  #hudav .hva[data-side="2"] .pic{border-color:#ff3b30}
+
   /* 没拿到键盘焦点时的横条 */
   #focusTip{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:33;display:none;
     padding:7px 16px;border-radius:6px;font-size:12.5px;

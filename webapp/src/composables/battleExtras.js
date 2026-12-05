@@ -41,6 +41,12 @@ export function faceSrcFor(side) {
   return src || '';
 }
 
+/** 引擎当前的游戏坐标尺寸（TF_HEAD 的 g= 包带来；首包之前是 320×240 默认值）。
+ *  引擎血条头像覆盖层（useHudAvatar.js）换算血条布局坐标要用。 */
+export function headGame() {
+  return { gw: headCam.gw, gh: headCam.gh };
+}
+
 export function headScale() {
   const cv = document.getElementById('ikemen-canvas');
   if (!cv) return { sx: 1, sy: 1, ox: 0, oy: 0 };

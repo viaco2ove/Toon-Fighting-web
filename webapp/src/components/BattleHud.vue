@@ -96,6 +96,8 @@ watch(() => [survEnd.on, survEnd.kind], async ([on]) => {
     </div>
     <div id="keyecho"></div>
     <div id="headav"></div>
+    <!-- 引擎血条头像覆盖层：盖住引擎自绘的左上/右上 MUGEN 头像格，换成角色头像（useHudAvatar.js） -->
+    <div id="hudav"></div>
     <div id="focusTip">点一下画面，把键盘焦点交给游戏</div>
     <div id="ready">
       <div class="band">

@@ -7,10 +7,22 @@ import { useBattleStore } from '../stores/battle.js';
 import { usePackStore } from '../stores/pack.js';
 import { MUGEN } from './useSelectLogic.js';
 import { hydrateImgSrcs } from './useImgSrc.js';
+// 回合制换人后 P1 换了角色 → 技能条/法阵图标要跟着换（静态导入：动态 import 在打包后可能丢导出）
+import { renderSkills } from './useMoves.js';
+import { preloadSpellImgs } from './useSkillFx.js';
+// 引擎血条头像覆盖层（盖住引擎自绘的 MUGEN 头像格）：跟头像条同进退，开局/换人一起重绘
+import { renderHudAvatars, renderHudAvatarSide, installHudAvatar } from './useHudAvatar.js';
 
 let matchSettled = false;
 let settleCleanupDone = false;
 let rannT = 0;
+// ---- 回合制换人跟踪（2026-12-05 用户实锤：P2 第一个人被打死、第二个人上场，
+//      头像条/悬浮头像/技能条仍是第一个人）----
+// 口径：turns 模式一回合淘汰败方一人（平局双方各一人）。某方「已丢回合数」就是
+// 该方第几个队员在场上（0 起，超出按最后一人——1 人队按 3 条命摊开时恒为同一人）。
+// 数据源全是引擎现成信号：TF_OVER（每回合结束必发一次，KO/超时都算）计丢的回合，
+// TF_ROUND（第 2 回合起的新回合）时把场上的人换成新队员。首回合不发 TF_ROUND。
+let lostRounds = { 1: 0, 2: 0 };
 
 /** [P2-lite 同页重启] 复位本模块的一次性状态（新一局必须重新结算） */
 export function resetBattleSession() {
@@ -22,6 +34,7 @@ export function resetBattleSession() {
   revealBattle._done = false;
   clearTimeout(rannT);
   rannT = 0;
+  lostRounds = { 1: 0, 2: 0 };   // 新一局：场上又是各自第 1 个队员
 }
 
 export function aiLabel(v) {
@@ -93,21 +106,65 @@ function faceInfo(side) {
   };
 }
 
-export function renderFacebar(p1Id, p2Id) {
-  const el = document.getElementById('facebar');
-  if (!el) return;
-  const a = faceInfo('p1'), b = faceInfo('p2');
-  const mk = (f, cls) =>
-    '<div class="face ' + cls + '" data-side="' + cls + '"><div class="glyph">' + f.glyph + '</div>' +
+/** 一侧头像条的 HTML（faceInfo 口径；换人时只重绘这一侧） */
+function faceHtml(sideCls) {
+  const f = faceInfo(sideCls);
+  return '<div class="face ' + sideCls + '" data-side="' + sideCls + '"><div class="glyph">' + f.glyph + '</div>' +
     '<div class="muglyph">' + f.muglyph + '</div>' +
     '<div class="nm"><b>' + f.name + (f.job ? '<span class="jb">' + f.job + '</span>' : '') + '</b>' +
     '<i>' + f.ent + '</i></div>' +
     (f.rec ? '<div class="rec">' + f.rec + '</div>' : '') +
     '</div>';
-  el.innerHTML = mk(a, 'p1') + mk(b, 'p2');
+}
+
+export function renderFacebar(p1Id, p2Id) {
+  const el = document.getElementById('facebar');
+  if (!el) return;
+  el.innerHTML = faceHtml('p1') + faceHtml('p2');
   el.classList.add('on');
   // 原生 APK：<img src="/api/..."> 不过 fetch 劫持 → 插入后逐个换成 blob URL
   hydrateImgSrcs(el);
+  // 引擎血条左上/右上的头像格同步盖成角色头像（开局 / 同页重开都从这里进）
+  renderHudAvatars();
+}
+
+/** 只重绘一侧的头像条（回合制换人用：另一侧的头像和 win 高亮都不动） */
+export function renderFacebarSide(side) {
+  const el = document.getElementById('facebar');
+  if (!el) return;
+  const cls = side === 1 ? 'p1' : 'p2';
+  const old = el.querySelector('.face.' + cls);
+  if (!old) { const b = useBattleStore(); renderFacebar(b.curP1, b.curP2); return; }
+  old.outerHTML = faceHtml(cls);
+  const node = el.querySelector('.face.' + cls);
+  if (node) hydrateImgSrcs(node);
+  renderHudAvatarSide(side);   // 引擎血条头像格跟着换成新上场的队员
+}
+
+/** 回合制换人：把 battle.curP1/curP2 换成「此刻在场上的人」，并刷新跟着它走的 HUD。
+ *  curP1/curP2 是头像条 / 悬浮头像 / 技能条 / 菜单招式表 / 台词说话人的共同数据源，
+ *  开局后从来没人更新过它 → 第 2 个队员上场后这些全还是第 1 个人。 */
+export function applyActiveMembers() {
+  const battle = useBattleStore();
+  for (const side of [1, 2]) {
+    const team = (battle.roster && (side === 1 ? battle.roster.p1 : battle.roster.p2)) || [];
+    if (!team.length) continue;
+    const id = team[Math.min(lostRounds[side], team.length - 1)];
+    const key = side === 1 ? 'curP1' : 'curP2';
+    if (!id || battle[key] === id) continue;
+    battle[key] = id;
+    renderFacebarSide(side);
+    // 悬浮头像：摘掉这一侧的节点，下一包 TF_HEAD 到来时按新角色重建
+    const ha = document.querySelector('#headav .ha[data-side="' + side + '"]');
+    if (ha) ha.remove();
+    if (side === 1) {
+      const sk = document.getElementById('skills');
+      if (sk) sk.dataset.page = '0';
+      renderSkills();          // 新角色的技能条（招式未装载会先占位、装载完自动重渲染）
+      preloadSpellImgs();      // 法阵图标预热（否则第一次出招时图标还没解完）
+    }
+  }
+  window.__tfActive = { p1: battle.curP1, p2: battle.curP2 }; // 探针观测点
 }
 
 export function showResult(msg, winnerSide) {
@@ -164,6 +221,12 @@ export function onTfOver(payload) {
   if (!rannEl) return;
   const w = Number((/w=(-?\d+)/.exec(String(payload)) || [])[1] || 0);
   const r = Number((/r=(-?\d+)/.exec(String(payload)) || [])[1] || 0);
+  // 回合制计「丢掉的回合」（w 的口径同上方横幅：1=我方 P1 赢、2=对方 P2 赢、0=平）：
+  // 我方赢（w=1）→ 对方(P2)减员；对方赢（w=2）→ 我方(P1)减员；平局双方各减员。
+  // 到下一个 TF_ROUND 才真正把场上的人换掉（见 applyActiveMembers）。
+  if (w === 1) lostRounds[2]++;
+  else if (w === 2) lostRounds[1]++;
+  else { lostRounds[1]++; lostRounds[2]++; }
   if (w === 1) shared.rannScore[1] = (shared.rannScore[1] || 0) + 1;
   else if (w === 2) shared.rannScore[2] = (shared.rannScore[2] || 0) + 1;
   const big = document.getElementById('rann-big');
@@ -278,7 +341,8 @@ export async function onMatchResult(winner) {
 /** 装配 TF_* 信号处理器（App 挂载后调一次） */
 export function installBattleLayer() {
   onTfSignal('over', onTfOver);
-  onTfSignal('round', () => { hideRoundAnnounce(); window.__tfRoundN = (window.__tfRoundN || 0) + 1; });
+  // TF_ROUND（第 2 回合起的新回合）：收横幅 + 把场上的人换成新队员
+  onTfSignal('round', () => { hideRoundAnnounce(); window.__tfRoundN = (window.__tfRoundN || 0) + 1; applyActiveMembers(); });
   onTfSignal('result', (payload) => {
     const v = Number(String(payload).trim());
     if (Number.isFinite(v)) onMatchResult(v);
@@ -289,6 +353,8 @@ export function installBattleLayer() {
   });
   // 调试钩子（旧 l.6715）：探针可注入一次结算（真机回归「打完一局不黑屏」用）
   window.__tfInjectResult = (w) => onMatchResult(w);
+  // 引擎血条头像覆盖层：图片挂了时露出的首字取头像条同口径的显示名
+  installHudAvatar({ glyphOf: (side) => faceInfo(side === 1 ? 'p1' : 'p2').name });
 }
 
 /** 揭幕唯一入口（旧 revealBattle l.6433）：结算后不再揭幕；battleIntro 只走一次 */

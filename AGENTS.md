@@ -123,10 +123,8 @@ Node 版本 v22.23.2，直接跑，不需要装依赖。
    - **versus（含联动故事对战）= 拳王模式**：`buildEngineArgv` 里 `kof = MODE === 'versus' || 'survival' || 'practice'`，argv 传 `-tmode1 2 -tmode2 2`（main.lua quickmatch 分支：2=Turns，一次一人上场、一个 KO 算一回合、`setMatchWins(side, t_numChars[enemy])`=对方人数，打到一方全灭才出 Result）。**编队摊命分两档**：versus 按「3 条命」摊开（`kofTeam`：1 人=同一角色重复 3 次、3 人=各 1 条命、2 人=2+1；同角色重复入场由 `t_assignedPals` 自动分配 palette）；**survival（2026-11-29）与 practice（2026-11-29「练习选3人也要依次上场」）不摊命**（`survList`：选几人=几条命依次上场，1v1 退化为单回合）。practice 的假人仍是前端注入 P2 键——注入是全局的，turns 换人后由当前上场者接收，行为不中断；双方 ai=0 不变。回归探针：`.cache/scripts/probe-practice-turns.mjs`（练习 3 人 turns + 1 人退化单挑，10/10）。
    - **头部血条只有一条**是 motif `data/fight.def` 的 `[Turns Lifebar]` 段（只定义 p1/p2）保证的；别把 3 条堆叠误当 bug——那是 simul（tmode=1）的 `[Simul Lifebar]`，出现即说明传的是旧参数/旧页面。
    - **诊断**：`window.__tfArgv` 在 startEngine 入口同步写入，点完【开始】立刻可读，不需要等引擎帧（headless 下引擎帧经常拿不到）。探针 `.cache/scripts/probe-kof-argv.mjs`（断言 tmode=2 + 1 人队 ×3）；`.cache/scripts/probe-kof.mjs` 走完整开打等帧。
-   - **发言 agent**（`server/lib/speech-agent.cjs` + `/api/conn/agent/speech`，走后端 `/plugin/agentRun` plugin-llm）三层齐全：开场 intro（battleIntro 双方并发）、过程 random（22s 轮询 22% 概率）、胜负 win/lose（onMatchResult）。前端 index.html：开场/胜负 = 打字机流式上屏（55ms/字，`showSpeech(side,text,stream)`，被顶掉时清定时器），随机发言即时显示；fetch 统一 `AbortSignal.timeout(15000)`，出错/超时静默跳过。**台词不显示 ≠ 没对接**——实测后端可能回「已达到 Token Plan 用量上限(2056)」，额度耗尽时全部静默跳过，先用 curl POST `/api/conn/agent/speech` 验证再查代码。已知渲染限制：facebar/headav 只显示每队第一个角色，turns 换人时不跟随当前上场者。
-   - 设置面板「战斗开场与发言」pane（st-speech：文字/文字+语音/关；st-countdown：3 秒倒计时开关）即发言的开关，语音用浏览器 speechSynthesis。
-
-14. **资产集挂载：资产集的资源不进 `ikemen-fs/file`，靠 VFS 挂载层零拷贝接入（2026-11-26）。**
+   - **发言 agent**（`server/lib/speech-agent.cjs` + `/api/conn/agent/speech`，走后端 `/plugin/agentRun` plugin-llm）三层齐全：开场 intro（battleIntro 双方并发）、过程 random（22s 轮询 22% 概率）、胜负 win/lose（onMatchResult）。前端 index.html：开场/胜负 = 打字机流式上屏（55ms/字，`showSpeech(side,text,stream)`，被顶掉时清定时器），随机发言即时显示；fetch 统一 `AbortSignal.timeout(15000)`，出错/超时静默跳过。**台词不显示 ≠ 没对接**——实测后端可能回「已达到 Token Plan 用量上限(2056)」，额度耗尽时全部静默跳过，先用 curl POST `/api/conn/agent/speech` 验证再查代码。**回合制换人跟随（2026-12-05）**：`battleLayer.js` 按 TF_OVER 计各方「丢掉的回合数」（w=1 我方赢→对方减员、w=2 反之、0 双方），TF_ROUND 时 `applyActiveMembers()` 把 `battle.curP1/curP2` 换成场上队员（= 该方第 N 个队员，N 为丢掉的回合数），只重绘该侧头像条、摘该侧悬浮头像节点（下一包 TF_HEAD 重建）、P1 换人时重渲染技能条并预热法阵图标；引擎血条头像格的覆盖层经 renderFacebarSide 同步换图（见机制 15）。引擎自绘的血条头像本来就跟随换人（兜底角色雏子→卢卡尔→K' 实测），不需要改。回归探针 `.cache/pc-headless-turns.mjs`（AI 对 AI 真实回合制对局；URL `time=` 透传 `-time`，单位是**帧**）。
+   - 设置面板「战斗开场与发言」pane（st-speech：文字/文字+语音/关；st-countdown：3 秒倒计时开关）即发言的开关，语音用浏览器 speechSynthesis。14. **资产集挂载：资产集的资源不进 `ikemen-fs/file`，靠 VFS 挂载层零拷贝接入（2026-11-26）。**
    - **`ikemen-fs/file/` 是只读的兜底层**，只放随站点/APK 分发的默认角色/舞台。资产集的角色**永远不拷进去** —— 一万个资产集塞一份拷贝进引擎目录既撑爆体积，又把第三方角色包混进分发物。设计文档：`md/curdesign/ai格斗设计/资产集/资产绑定方案.md`。
    - **机制**：资产集目录（`workshops/toon-fighting-web/map_design/<dir>/`）原样保持自己的相对布局 → 前端调 `/api/packs/:dir/files` 拿到 `{baseUrl, files:{vpath:size}}` → `vfs.js` 的 `ikemenVfsMount(id, baseUrl, files)` 把它挂进 VFS → 引擎按 vpath 懒加载（`fetchFile` 顺序：contents(浏览器覆盖层) → mounts(资产集) → manifest(兜底)）。**零拷贝、零磁盘占用**，挂载的路径 + 大小 + 来源 URL 折进 Build ID（联机两个人挂不同资产集不会算成同一个 build）。
    - **引擎零改动即可命中**：角色 def 在 `chars/` 下就能被找到（`system.go:5531` `SearchFile(def, []string{"", "data/"}, "chars/")`），附属资产按 **def 所在目录**相对解析（`system.go:5653`、`compiler.go:8362`），还支持 ZIP 角色包（`system.go:5482`）。所以「挂载后资产集自己的 chars/ 就是 chars/」这个约定是够的。
@@ -136,6 +134,13 @@ Node 版本 v22.23.2，直接跑，不需要装依赖。
    - **兜底层与资产集分家**：`localCharIds()` 只返回兜底角色；`packCharPool(dir)` 只看资产集自己的目录；`readCharMeta`/`writeCharMeta` 优先写资产集目录（引擎目录只读）。`/api/portrait` `/api/anim` `/api/pose` 接受 `?pack=<dir>`，先查资产集再回落兜底。
    - **工具链落点**：AI 补丁 `patch-char-ai.mjs`（现在收一个角色包根目录参数）打资产集目录，不打引擎目录。`.cache/scripts/rebuild-manifest.mjs` 只管兜底层 —— 资产集有自己的 `manifest.json`。
    - **验证**：`.cache/scripts/verify-pack-mount.mjs`（挂载表 + 引擎目录不变）、`.cache/scripts/verify-pack-char.mjs`（引擎真跑起资产集角色 + 零 `DEF not found` + manifest 前后不变）。
+
+15. **引擎血条头像覆盖层（#hudav，2026-12-05 用户需求「这两个也换成角色悬浮头像一致的头像」）。**
+   - 引擎按 fight.def 在血条左上（P1）/右上（P2）自绘 MUGEN 精灵头像（9000,0）；同资产包多角色共用一张底包脸时根本认不出是谁。`webapp/src/composables/useHudAvatar.js` 用深色盖板精确盖住那两个格子，上面放与头顶悬浮头像**同源**的角色头像（`faceSrcFor`：故事 toonflow 头像 → 无故事头像回落 MUGEN /api/portrait），P1 白圈 / P2 红圈（口径同悬浮头像）。**不能改引擎贴图**（WebGL 直绘），只能前端盖。
+   - 几何口径（改前先读引擎 fightscreen.go `setScale` + `FightScreenFace.draw`）：血条布局空间 = fight.def localcoord 1280×720，[Turns Face] p1.pos=20,20 / p2.pos=1260,20、精灵 25×25（全项目 72 角色审计一致，`.cache/face-size-audit.mjs`）；布局→游戏坐标 gx=(px+offsetX)·scale、gy=py·scale；P2 facing=-1 → 右缘对齐 pos + 引擎补 1·scale 幻影像素。4:3 下 P1 格=(5,5)~(30,30)、P2=(290.25,5)~(315.25,30)；引擎边框精灵(50,0/51,0)外缘比头像大 1.2~1.6。盖板=格外扩（外侧2.2/上2.2/下1.4/靠血条1.8 游戏单位）——**再大会压血条/实体名文字（右邻 0 间隙、下邻 0.9 就是名字）**，再小会漏出边框方角。
+   - 跟头像条同进退：`renderFacebar()` → `renderHudAvatars()`、`renderFacebarSide(side)` → `renderHudAvatarSide(side)`（回合制换人自动跟随）。重排时机=布局输入变化（画布像素尺寸是引擎 newWindow 时才写的，不触发 resize——用「画布像素+CSS矩形+游戏尺寸」指纹在 TF_HEAD/resize 时比对）。
+   - 层级：#hudav z-index 29，**在开场键位提示条 #hud(30) 之下是既有设计**（提示条 12s 淡出，一直压在引擎左上角）；像素采样探针必须先摘 #hud。**盖板不能加 border-radius**——3px 圆角会在四个角各裁出一个弧外小角露出底下画布（engineportrait 实锤）；盖板必须是直角。
+   - 原生 APK：图片必须走 `resolveImgSrc` blob 链（同悬浮头像）；MUGEN 精灵头像加 `.mug` 像素化、toonflow 头像不加（192px 缩小图像素化会出锯齿）。观测点 `window.__tfHudAv()`。探针 `.cache/pc-headless-hudav.mjs`（两局真实对局：注入彩色 dataURL 故事头像断言覆盖/几何/像素/两侧换人跟随/同页重开复位/竖屏重排）。
 
 ## 键位
 
