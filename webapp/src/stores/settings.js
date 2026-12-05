@@ -85,11 +85,12 @@ function normalizeSettings(s) {
     },
     battle: {
       speech: (s.battle && ['off', 'text', 'voice', 'backend'].includes(s.battle.speech)) ? s.battle.speech : 'text',
-      /** 旁白文案源三态（2026-12-01 用户需求）：
-       *  handwritten=手写兜底（survival.json 旁白 / mapping.versus 旁白）
-       *  agent=后端 agent 生成（/api/conn/agent/speech）
-       *  auto=跟随 survival.json 每关 narrSource（缺省回落 handwritten） */
-      narrSource: (s.battle && ['handwritten', 'agent', 'auto'].includes(s.battle.narrSource)) ? s.battle.narrSource : 'handwritten',
+      /** 旁白文案源四态（2026-12-01 三态 + 2026-12-05 用户拍板加 smart）：
+       *  handwritten=手写兜底（survival.json 旁白 / mapping.versus 旁白），不用 agent
+       *  agent=后端 agent 生成（/api/conn/agent/speech），失败静默回默认文案
+       *  auto=跟随 survival.json 每关 narrSource（该关写 agent 才 agent；缺省回落 handwritten）
+       *  smart=智能：生存同 auto（跟随每关配置）；对战/练习直接用 agent（没有每关配置可跟） */
+      narrSource: (s.battle && ['handwritten', 'agent', 'auto', 'smart'].includes(s.battle.narrSource)) ? s.battle.narrSource : 'handwritten',
       countdown: s.battle && s.battle.countdown === 'off' ? 'off' : 'on',
       headAvatar: !(s.battle && s.battle.headAvatar === 'off'),
       padui: !(s.battle && s.battle.padui === false),

@@ -161,13 +161,16 @@ export function battleIntro() {
   const auto = new URLSearchParams(location.search).get('auto') === '1';
   if (st.battle.countdown === 'on') runCountdown();
   if (auto) return;   // 自动化验证不打断：跳过语音/旁白
-  // 旁白文案源三态（2026-12-01）：
+  // 旁白文案源四态（2026-12-01 三态 + 2026-12-05 用户拍板加 smart）：
   //   agent           → 后端生成角色台词（agentSay），无手写旁白
   //   handwritten     → 手写旁白（生存=survNarr Boss/关卡白；对战/练习=mapping.versus）+ 角色台词补充
   //   auto            → survival.json 每关 narrSource 是 agent 则走 agent，否则回落手写
+  //   smart           → 生存同 auto（跟随每关配置）；对战/练习直接走 agent（没有每关配置可跟）
   const src = st.battle.narrSource || 'handwritten';
   const stageCfg = shared.MODE === 'survival' ? stageNarrSource() : null;
-  const useAgent = src === 'agent' || (src === 'auto' && stageCfg === 'agent');
+  const useAgent = src === 'agent'
+    || (src === 'smart' && shared.MODE !== 'survival')
+    || ((src === 'auto' || src === 'smart') && stageCfg === 'agent');
   if (!useAgent) {
     import('./survival.js').then(({ survNarr, vsNarr }) => {
       const n = shared.MODE === 'survival' ? survNarr('intro') : vsNarr('intro');

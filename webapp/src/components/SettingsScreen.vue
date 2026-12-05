@@ -667,6 +667,7 @@ function logoutHint() {
             <option value="handwritten">手写文案（配置文件兜底）[handwritten]</option>
             <option value="agent">后端 agent 生成[agent]</option>
             <option value="auto">跟随 survival.json 每关配置[auto]</option>
+            <option value="smart">智能：生存跟配置，对战用 agent[smart]</option>
           </select></div>
         <div class="setting-line"><label>开场发言</label><span class="hint">agent 流式生成，出错/超时自动跳过</span>
           <select id="st-speech" v-model="st.battle.speech" @change="st.save()">

@@ -275,7 +275,9 @@ export async function onMatchResult(winner) {
       return (s2 && s2.narrSource) || null;
     })());
     const src = stg.battle.narrSource || 'handwritten';
-    const useAgent = src === 'agent' || (src === 'auto' && stageCfg === 'agent');
+    // ★ 2026-12-05 加 smart（用户拍板）：生存侧 smart 与 auto 同义——跟随每关 narrSource，
+    //   该关写 "agent" 才走 agent，没写=手写文案；对战侧的 smart 在下方 versus 分支直接走 agent。
+    const useAgent = src === 'agent' || ((src === 'auto' || src === 'smart') && stageCfg === 'agent');
     let narr = '';
     if (!useAgent) {
       try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
@@ -328,7 +330,11 @@ export async function onMatchResult(winner) {
   const title = MODE === 'practice' ? '练习结束' : (winner === 1 ? '对战胜利' : '对战失利');
   // 旁白：文案源三态——agent 模式走 speech 气泡，手写模式用 mapping.versus 旁白
   const stg = useSettingsStore();
-  const useAgent = (stg.battle.narrSource || 'handwritten') === 'agent';
+  // ★ 2026-12-05 加 smart（用户拍板）：对战/练习没有每关配置可跟，smart=直接 agent 生成
+  //  （agent 失败/超时静默 → 结算面板默认文案）；auto 在此维持手写兜底（跟每关配置的语义
+  //  对没有每关配置的模式无意义）。
+  const _narrSrc = stg.battle.narrSource || 'handwritten';
+  const useAgent = _narrSrc === 'agent' || _narrSrc === 'smart';
   let narr = '';
   if (!useAgent) {
     try { narr = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
