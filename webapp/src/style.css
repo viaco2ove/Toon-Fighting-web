@@ -627,6 +627,20 @@
     100%{transform:rotate(-2.5deg) skewX(-5deg) scale(1);opacity:1}}
   @keyframes ranntxt{0%{transform:translateY(14px);opacity:0}100%{transform:translateY(0);opacity:1}}
   @keyframes raout{to{opacity:0;transform:translateY(-18px)}}
+  /* 局文案横幅（#vnarr，2026-12-05）：整场结束的引擎胜者画面（Victory Screen，time=300 帧≈5s）
+     窗口内盖住 "Winner!" 英文文字区（winquote 在 canvas y≈192/240 ≈ 画面 80% 高度 → bottom 14%），
+     显示本局胜负旁白。常驻 display:block + opacity 切换（display 切换会打断 transition）。
+     z-index 45：在结算面板(50+)之下、引擎画面之上；pointer-events:none 不拦跳过点击。 */
+  #vnarr{position:fixed;left:50%;bottom:14%;transform:translateX(-50%);z-index:45;display:block;
+    max-width:min(86%,640px);padding:12px 26px;pointer-events:none;text-align:center;
+    background:linear-gradient(90deg,rgba(10,12,18,.1),rgba(10,12,18,.87) 16%,rgba(10,12,18,.87) 84%,rgba(10,12,18,.1));
+    border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);
+    font-size:16px;font-weight:700;color:#f2e6d4;letter-spacing:.04em;line-height:1.55;
+    text-shadow:0 1px 4px rgba(0,0,0,.9);
+    opacity:0;transition:opacity .55s ease-out}
+  #vnarr.on{opacity:1}
+  #vnarr.lose{color:#ffd8d8}
+  #vnarr .t{display:inline}
   /* 属性爆发特效（#skfx 全屏 Canvas 粒子层：光带/法阵/火焰/落雷/暗涡，见 skillFx） */
   #skfx{position:fixed;inset:0;z-index:45;pointer-events:none;display:none}
   #skfx.on{display:block}
@@ -810,6 +824,10 @@
   #ready .sub{position:absolute;bottom:3.2vh;left:0;right:0;text-align:center;
     font-size:12px;color:rgba(240,246,255,.78);letter-spacing:.04em;
     text-shadow:0 1px 6px rgba(0,0,0,.7)}
+  /* 需求①（2026-12-05）：加载期本局 intro 第 1 条（#loadnarr）——载入条下方、提示行上方 */
+  #loadnarr{position:absolute;bottom:7.2vh;left:0;right:0;text-align:center;padding:0 8vw;
+    font-size:15px;font-weight:700;color:#f2e6d4;letter-spacing:.06em;line-height:1.6;
+    text-shadow:0 1px 8px rgba(0,0,0,.9),0 0 16px rgba(0,0,0,.5)}
 
   /* ---------- 虚拟手柄（触屏 / Android App） ---------- */
   #pad{position:fixed;inset:0;z-index:35;pointer-events:none;display:none;

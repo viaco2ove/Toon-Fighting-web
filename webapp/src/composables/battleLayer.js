@@ -23,6 +23,40 @@ let rannT = 0;
 // 数据源全是引擎现成信号：TF_OVER（每回合结束必发一次，KO/超时都算）计丢的回合，
 // TF_ROUND（第 2 回合起的新回合）时把场上的人换成新队员。首回合不发 TF_ROUND。
 let lostRounds = { 1: 0, 2: 0 };
+let vnarrT = 0;
+let vnarrAdd = 0;
+
+/** 局文案横幅（#vnarr，2026-12-05 用户拍板「局文案显示在结算过场」）：
+ *  整场结束后引擎切胜者画面（Victory Screen，enabled=1 time=300 帧≈5s，背景 system.sff g100
+ *  两张层叠滚动 + 胜者 9000,2 立绘 + font2 渲染的静态英文 "Winner!"）。本横幅在其文字区
+ *  （canvas y≈192/240 → bottom 14%）盖显示本局胜负旁白：
+ *    agent/smart 档=beginMatch 预生成缓存（__tfMatchNarr.win/lose），失败回落手写 vsNarr；
+ *    handwritten/auto=直接手写 vsNarr。
+ *  时机：TF_OVER 后引擎走 over.wintime(45)+win.time(60) 链再切胜者画面 → 经验 ~2.5s 淡入、
+ *  4.5s 后收；结算面板由 tf-result 轮询弹出（在其上）会自然盖住。 */
+async function showVictoryNarr(winner) {
+  try {
+    const el = document.getElementById('vnarr');
+    if (!el) return;
+    const { useSettingsStore } = await import('../stores/settings.js');
+    const src = useSettingsStore().battle.narrSource || 'handwritten';
+    let text = '';
+    if (src === 'agent' || src === 'smart') {
+      const mn = window.__tfMatchNarr || {};
+      text = (await (winner === 1 ? mn.win : mn.lose)) || '';
+    }
+    if (!text) {
+      text = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || '';
+    }
+    if (!text) return;
+    el.querySelector('.t').textContent = text;
+    el.classList.toggle('lose', winner !== 1);
+    clearTimeout(vnarrT);
+    clearTimeout(vnarrAdd);
+    vnarrAdd = setTimeout(() => el.classList.add('on'), 2500);
+    vnarrT = setTimeout(() => el.classList.remove('on'), 2500 + 4500);
+  } catch { /* 横幅失败不影响结算 */ }
+}
 
 /** [P2-lite 同页重启] 复位本模块的一次性状态（新一局必须重新结算） */
 export function resetBattleSession() {
@@ -35,6 +69,12 @@ export function resetBattleSession() {
   clearTimeout(rannT);
   rannT = 0;
   lostRounds = { 1: 0, 2: 0 };   // 新一局：场上又是各自第 1 个队员
+  // 局文案横幅复位（下一局的 Victory Screen 窗口重新判定）
+  clearTimeout(vnarrT);
+  clearTimeout(vnarrAdd);
+  vnarrT = 0;
+  const vn = document.getElementById('vnarr');
+  if (vn) vn.classList.remove('on', 'lose');
 }
 
 export function aiLabel(v) {
@@ -227,7 +267,24 @@ export function onTfOver(payload) {
   if (w === 1) lostRounds[2]++;
   else if (w === 2) lostRounds[1]++;
   else { lostRounds[1]++; lostRounds[2]++; }
+  // ★ 2026-12-05 局文案横幅（用户拍板「局文案显示在结算过场」）：整场结束=某方丢满摊命数，
+  //   在引擎胜者画面（Victory Screen ≈5s 窗口）盖 "Winner!" 文字区显示本局胜负旁白。
+  //   versus 摊命恒 3（kofTeam：1人=3命、2人=2+1、3人=3命）；practice 不摊命=编队人数；
+  //   survival 不用横幅（结算面板已有文案）。
+  const battle = useBattleStore();
+  if (shared.MODE !== 'survival' && w !== 0) {
+    const totalEnemy = shared.MODE === 'versus' ? 3 : (((battle.roster && battle.roster.p2) || []).length || 1);
+    const totalSelf = shared.MODE === 'versus' ? 3 : (((battle.roster && battle.roster.p1) || []).length || 1);
+    if ((w === 1 && lostRounds[2] >= totalEnemy) || (w === 2 && lostRounds[1] >= totalSelf)) {
+      showVictoryNarr(w === 1 ? 1 : 2);
+    }
+  }
   if (w === 1) shared.rannScore[1] = (shared.rannScore[1] || 0) + 1;
+  // ★ 2026-12-05 需求③：回合结束发言——显示胜方 roundEnd 预生成缓存（超时/失败走手写兜底）。
+  //   整场最后回合也发（气泡与 #vnarr 横幅并存，互不冲突）。
+  if (w === 1 || w === 2) {
+    import('./useSpeech.js').then(({ showRoundEnd }) => showRoundEnd(w)).catch(() => { });
+  }
   else if (w === 2) shared.rannScore[2] = (shared.rannScore[2] || 0) + 1;
   const big = document.getElementById('rann-big');
   const sub = document.getElementById('rann-sub');
@@ -250,6 +307,11 @@ export async function onMatchResult(winner) {
   matchSettled = true;
   window.__tfMatchSettled = winner; // 探针观测点
   settleCleanup(true, 'matchResult');
+  // 局文案横幅让位：结算面板即将弹出（面板在其上层，但主动收掉更干净）
+  clearTimeout(vnarrT);
+  clearTimeout(vnarrAdd);
+  const vn = document.getElementById('vnarr');
+  if (vn) vn.classList.remove('on');
   const q = new URLSearchParams(location.search);
   const MODE = shared.MODE;
   if (MODE === 'survival') {
@@ -360,7 +422,17 @@ export async function onMatchResult(winner) {
 export function installBattleLayer() {
   onTfSignal('over', onTfOver);
   // TF_ROUND（第 2 回合起的新回合）：收横幅 + 把场上的人换成新队员
-  onTfSignal('round', () => { hideRoundAnnounce(); window.__tfRoundN = (window.__tfRoundN || 0) + 1; applyActiveMembers(); });
+  // ★ 2026-12-05 需求③：回合开始发言——先启动后台预生成（roundStart/roundEnd × 双方视角），
+  //   再显示回合开始台词（预生成结果回来即显示，15s 超时走手写兜底）。
+  onTfSignal('round', () => {
+    hideRoundAnnounce();
+    window.__tfRoundN = (window.__tfRoundN || 0) + 1;
+    applyActiveMembers();
+    import('./useSpeech.js').then(({ prefetchRoundSpeech, showRoundStart }) => {
+      prefetchRoundSpeech();
+      showRoundStart();
+    }).catch(() => { });
+  });
   onTfSignal('result', (payload) => {
     const v = Number(String(payload).trim());
     if (Number.isFinite(v)) onMatchResult(v);

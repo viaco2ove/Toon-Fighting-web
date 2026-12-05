@@ -42,6 +42,9 @@ watch(() => [survEnd.on, survEnd.kind], async ([on]) => {
     <div id="aibad"></div>
     <div id="speech"></div>
     <div id="rann"><div><span class="rann-big" id="rann-big"></span><span class="rann-sub" id="rann-sub"></span></div></div>
+    <!-- 局文案横幅（battleLayer.showVictoryNarr 控制）：整场结束后的引擎胜者画面（Victory Screen）窗口内
+         盖住 "Winner!" 英文文字区，显示本局胜负旁白（agent 预生成 narrWin/narrLose → 失败回落手写 vsNarr） -->
+    <div id="vnarr"><div class="t"></div></div>
     <div id="tools">
       <button id="btn-menu">菜 单</button>
       <button id="btn-change">换人重打</button>
@@ -108,6 +111,9 @@ watch(() => [survEnd.on, survEnd.kind], async ([on]) => {
         <div class="sasuke"><i></i></div>
       </div>
       <div class="sub">首次要等引擎把 sff / snd 拉下来，之后会快很多</div>
+      <!-- 需求①（2026-12-05）：加载期就显示本局 intro 第 1 条（揭幕后再显示第 2 条不同文案，
+           showLoadingNarr 写入 / beginMatch 清空），生存与对战都走同一条链 -->
+      <div id="loadnarr"></div>
     </div>
     <div id="cover">
       <div class="t">游戏已暂停</div>

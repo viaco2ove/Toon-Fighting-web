@@ -192,6 +192,111 @@ export function prefetchMatchNarr() {
   } catch { return null; }
 }
 
+/** 【需求① 2026-12-05】两条不同的手写 intro（加载期第 1 条 + 揭幕第 2 条）。
+ *  一次洗牌缓存 window.__tfIntroPair——两次调用不会重复同一条；池不足 2 条时 b=null
+ *  （揭幕不再重复显示加载期那条）。 */
+async function prepareIntroPair() {
+  if (window.__tfIntroPair) return window.__tfIntroPair;
+  const { survNarrPool, vsNarrPool } = await import('./survival.js');
+  const list = (shared.MODE === 'survival' ? survNarrPool('intro') : vsNarrPool('intro')).slice();
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  window.__tfIntroPair = [list[0] || null, list.length > 1 ? list[1] : null];
+  return window.__tfIntroPair;
+}
+
+/** 【需求①】加载中（#ready 遮罩 #loadnarr）就显示本局 intro 第 1 条——beginMatch 调。
+ *  agent/smart 档优先预生成的 narrIntro（失败回落手写第 1 条）；手写档直接手写。 */
+export function showLoadingNarr() {
+  try {
+    const el = document.getElementById('loadnarr');
+    if (!el) return;
+    el.textContent = '';
+    const st = useSettingsStore();
+    const src = st.battle.narrSource || 'handwritten';
+    if (src === 'agent' || src === 'smart') {
+      Promise.resolve(window.__tfMatchNarr && window.__tfMatchNarr.intro).then((t) => {
+        if (t) { el.textContent = t; return; }
+        return prepareIntroPair().then(([a]) => { if (a) el.textContent = a; });
+      }).catch(() => { });
+    } else {
+      prepareIntroPair().then(([a]) => { if (a) el.textContent = a; }).catch(() => { });
+    }
+  } catch { /* 加载期旁白失败不影响开打 */ }
+}
+
+/** 【需求③ 2026-12-05】回合发言预生成（TF_ROUND 时后台）：roundStart/roundEnd × 双方视角
+ *  共 4 份并发，缓存 window.__tfRoundSpeech。回合开始先发 roundStart（结果回来即显示，
+ *  15s 超时走兜底=手写池随机）；回合结束（TF_OVER）显示胜方 roundEnd 缓存（超时兜底）。
+ *  speech=off / 无联动不发（agentSay 同门槛）。 */
+export function prefetchRoundSpeech() {
+  try {
+    const conn = useConnStore();
+    const st = useSettingsStore();
+    if (!conn.on || st.battle.speech === 'off' || !conn.roster) return null;
+    const battle = useBattleStore();
+    const body = (side, kind) => {
+      const charId = side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || '');
+      const c = ((conn.roster && conn.roster.storyChars) || []).find((x) => x.charId === charId) || null;
+      if (!c) return null;
+      const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
+      return {
+        side, kind, storyName: conn.storyName, worldText: worldText(),
+        role: {
+          name: c.name,
+          profession: c.profession || roleMeta.profession || '',
+          description: c.description || roleMeta.description || '',
+          roleType: c.roleType || roleMeta.roleType || 'npc',
+          skills: roleMeta.skills || [],
+        },
+      };
+    };
+    const run = (b) => (b
+      ? fetch('/api/conn/agent/speech', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000), body: JSON.stringify(b),
+      }).then((x) => x.json()).then((j) => (j && j.ok ? String(j.text).slice(0, 80) : null)).catch(() => null)
+      : Promise.resolve(null));
+    const rs = {
+      startP1: run(body('p1', 'roundStart')), startP2: run(body('p2', 'roundStart')),
+      endP1: run(body('p1', 'roundEnd')), endP2: run(body('p2', 'roundEnd')),
+    };
+    window.__tfRoundSpeech = rs;
+    return rs;
+  } catch { return null; }
+}
+
+/** 【需求③】回合开始发言：显示预生成的 roundStart 双方台词（超时/失败走手写兜底一条） */
+export async function showRoundStart() {
+  try {
+    const st = useSettingsStore();
+    if (st.battle.speech === 'off') return;
+    const rs = window.__tfRoundSpeech || prefetchRoundSpeech() || {};
+    const [t1, t2] = await Promise.all([rs.startP1, rs.startP2]);
+    if (t1) showSpeech('p1', t1);
+    if (t2) showSpeech('p2', t2);
+    if (!t1 && !t2) {
+      const { survNarrPool, vsNarrPool } = await import('./survival.js');
+      const list = shared.MODE === 'survival' ? survNarrPool('intro') : vsNarrPool('intro');
+      if (list.length) showSpeech('p2', list[Math.floor(Math.random() * list.length)]);
+    }
+  } catch { /* 回合发言失败静默 */ }
+}
+
+/** 【需求③】回合结束发言：显示胜方 roundEnd 缓存（w=1→P1 赢；超时/失败走手写 win/lose 池） */
+export async function showRoundEnd(winner) {
+  try {
+    const st = useSettingsStore();
+    if (st.battle.speech === 'off') return;
+    const rs = window.__tfRoundSpeech || {};
+    const side = winner === 1 ? 'p1' : 'p2';
+    const t = await (winner === 1 ? rs.endP1 : rs.endP2);
+    if (t) { showSpeech(side, t); return; }
+    const { survNarrPool, vsNarrPool } = await import('./survival.js');
+    const list = shared.MODE === 'survival' ? survNarrPool(winner === 1 ? 'win' : 'lose') : vsNarrPool(winner === 1 ? 'win' : 'lose');
+    if (list.length) showSpeech(side, list[Math.floor(Math.random() * list.length)]);
+  } catch { /* 回合发言失败静默 */ }
+}
+
 /** 开场链：倒数 + intro 双方并发 + 随机发言轮询（旧 battleIntro 口径） */
 export function battleIntro() {
   const st = useSettingsStore();
@@ -209,28 +314,30 @@ export function battleIntro() {
     || (src === 'smart' && shared.MODE !== 'survival')
     || ((src === 'auto' || src === 'smart') && stageCfg === 'agent');
   if (!useAgent) {
-    import('./survival.js').then(({ survNarr, vsNarr }) => {
-      const n = shared.MODE === 'survival' ? survNarr('intro') : vsNarr('intro');
-      if (n) setTimeout(() => showSpeech('p2', n), 600);
-    });
+    // ★ 2026-12-05 需求①：揭幕显示 intro 第 2 条（加载期已在 #loadnarr 显示第 1 条，
+    //   文案要不一样——prepareIntroPair 一次洗牌两条）。池只有 1 条时第 2 条=null 不重复显示。
+    prepareIntroPair().then(([, b]) => {
+      if (b) setTimeout(() => showSpeech('p2', b), 600);
+    }).catch(() => { });
   } else {
     // ★ 2026-12-05 局旁白（预生成）：agent/smart 档揭幕显示 narrIntro 缓存（P2 侧气泡，
-    //   与手写 intro 同位）；预生成失败回落手写 vsNarr，两者都空=不显示。
+    //   与手写 intro 同位）；预生成失败回落手写第 2 条（加载期已显示第 1 条，不重复）。
     Promise.resolve(window.__tfMatchNarr && window.__tfMatchNarr.intro).then((t) => {
       if (t) { showSpeech('p2', t); return; }
-      return import('./survival.js').then(({ vsNarr }) => {
-        const n = vsNarr('intro');
-        if (n) showSpeech('p2', n);
-      });
+      return prepareIntroPair().then(([, b]) => { if (b) showSpeech('p2', b); });
     }).catch(() => { });
   }
   agentSay('p1', 'intro');
   agentSay('p2', 'intro');
   clearInterval(battleIntro._t);
-  battleIntro._t = setInterval(() => {
-    if (window.__tfMatchSettled || Math.random() > 0.22) return;
-    agentSay(Math.random() < 0.5 ? 'p1' : 'p2', 'random');
-  }, 22000);
+  // ★ 2026-12-05 需求②：随机发言 5s 间隔 / 30% 概率（原 22s / 22%），且仅在 agent 档开启
+  //  （手写档没有随机文案源，不发请求）。
+  if (useAgent) {
+    battleIntro._t = setInterval(() => {
+      if (window.__tfMatchSettled || Math.random() >= 0.3) return;
+      agentSay(Math.random() < 0.5 ? 'p1' : 'p2', 'random');
+    }, 5000);
+  }
 }
 
 /** survival.json 每关的 narrSource（stages.N.narrSource / bosses.*.narrSource；缺省 null=跟随系统） */

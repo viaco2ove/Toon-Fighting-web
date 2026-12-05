@@ -53,6 +53,27 @@ export function survNarr(kind) {
   return pickAny(c.boss && c.boss[kind]) || pickAny(c.st && c.st[kind]) || pickN(c.dn[kind]) || null;
 }
 
+/** 关级旁白池（合并 Boss/stages/默认 三层，2026-12-05 用户需求「加载期 intro + 进场再显示一次、
+ *  文案要不一样」用——一次洗牌取两条不重复）。 */
+export function survNarrPool(kind) {
+  const c = survCfg();
+  if (!c) return [];
+  const out = [];
+  for (const x of [c.boss && c.boss[kind], c.st && c.st[kind], c.dn && c.dn[kind]]) {
+    if (Array.isArray(x)) out.push(...x.filter(Boolean));
+    else if (typeof x === 'string' && x) out.push(x);
+  }
+  return out;
+}
+
+/** 对战旁白池（mapping.versus 段数组；2026-12-05 两条不同文案用） */
+export function vsNarrPool(kind) {
+  const pack = usePackStore();
+  const v = pack.mapping && pack.mapping.versus;
+  const list = v && v[kind];
+  return Array.isArray(list) ? list.filter(Boolean) : [];
+}
+
 /** 当前关合并配置：Boss（mini/mid/final）> stages["N"] > 默认旁白池（旧 l.3826） */
 export function survCfg(stageOverride) {
   const surv = useSurvStore();
