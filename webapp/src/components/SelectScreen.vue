@@ -51,18 +51,18 @@ onMounted(() => document.addEventListener('click', onDocClick, true));
 onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true));
 
 // ---- 虚拟手柄的选人屏键位语义（usePadJoy 的 __tfPadSelPress 回调） ----
-// A=轻拳（确定） B/C=重拳（取消） START=开始流程（phase3 开打，其余阶段推进确认）
+// A=轻腿（确定） B/C=重拳（取消） START=开始流程（phase3 开打，其余阶段推进确认）
 // ★2026-12-03 PS4 式焦点导航：方向键在「操作按钮/参数」与「角色格子」间移动焦点，
-//   轻拳 = 轻拳确认当前焦点（先角色格子、再操作按钮），重拳 = 取消当前阶段/退出选人
+//   轻腿 = 轻腿确认当前焦点（先角色格子、再操作按钮），重拳 = 取消当前阶段/退出选人
 onMounted(() => {
   window.__tfPadSelPress = (act) => {
     if (sp.on) { sp.cancel(); return true; }
     if (act === 'start') { selectStart(); return true; }
     if (act === 'a' || act === 'x') {
-      // 轻拳：焦点在角色格子 → 选人；焦点在按钮 → 点它
+      // 轻腿：焦点在角色格子 → 选人；焦点在按钮 → 点它
       const ok = lightPunch(sel.phase === 2 ? 2 : 1);
       if (ok) return true;
-      // 轻拳没选到人（没焦点）→ 激活焦点元素
+      // 轻腿没选到人（没焦点）→ 激活焦点元素
       const r = activateFocusedSafe();
       return r;
     }
@@ -521,7 +521,7 @@ watch(survBarText, () => {
           </div>
           <button class="okbtn" id="ok1" :class="sel.phase === 1 ? (sel.filled(1) ? '' : ' off') : 'cancel'"
             :disabled="sel.phase === 1 ? !sel.filled(1) : false" @click="lightPunch(1)">
-            <b>{{ sel.phase === 1 ? '✔' : '↺' }}</b> {{ sel.phase === 1 ? '确定队员' : '取消确定' }}<i>轻拳</i>
+            <b>{{ sel.phase === 1 ? '✔' : '↺' }}</b> {{ sel.phase === 1 ? '确定队员' : '取消确定' }}<i>轻腿</i>
           </button>
           <div class="portrait" id="p1port">
             <canvas id="p1anim"></canvas>
@@ -577,7 +577,7 @@ watch(survBarText, () => {
           </div>
           <button class="okbtn" id="ok2" :class="sel.phase === 2 ? (sel.filled(2) ? '' : ' off') : 'cancel'"
             :disabled="sel.phase !== 2 || !sel.filled(2)" @click="lightPunch(2)">
-            <b>{{ sel.phase === 2 ? '✔' : '·' }}</b> {{ sel.phase === 2 ? '确定队员' : (survival ? '对手由系统随机' : '等待我方确定') }}<i>轻拳</i>
+            <b>{{ sel.phase === 2 ? '✔' : '·' }}</b> {{ sel.phase === 2 ? '确定队员' : (survival ? '对手由系统随机' : '等待我方确定') }}<i>轻腿</i>
           </button>
           <div class="portrait" id="p2port">
             <canvas id="p2anim"></canvas>
@@ -599,8 +599,11 @@ watch(survBarText, () => {
       <div class="foot">
         <div class="namebar" id="bar1" v-html="bar1"></div>
         <div class="namebar" id="bar2" v-html="bar2"></div>
-        <!-- ★ 困难度 v3：生存模式也显示难度（困难系数要乘用户难度），并提示公式 -->
-        <div class="diff" id="difficulty"><b>难度</b>
+        <!-- ★ 困难度 v3：生存模式也显示难度（困难系数要乘用户难度），并提示公式。
+             ★ 2026-12-05：练习模式不显示——练习 P2 永远 ai=0（假人行为由战斗菜单
+             假人区控制：站桩/跳跃/防守/自由攻击），显示一个不生效的难度是误导
+             （曾因此被误报「练习站桩但 P2 攻击我」，实为引擎 AI 接管）。 -->
+        <div class="diff" id="difficulty" v-if="sel.mode !== 'practice'"><b>难度</b>
           <select id="ai-sel" :value="String(st.battle.difficulty)"
             @change="st.battle.difficulty = Number($event.target.value); st.save()">
             <option value="1">简单(1)</option>

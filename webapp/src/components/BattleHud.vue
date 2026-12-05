@@ -37,7 +37,7 @@ watch(() => [survEnd.on, survEnd.kind], async ([on]) => {
 
 <template>
   <div>
-    <div id="hud"><b>P1</b> ←↑↓→ 移动 · <b>Z</b> 轻拳 · <b>X</b> 中拳 · <b>C</b> 重拳 · <b>A/S/D</b> 组合 · <b>Enter</b> 确认</div>
+    <div id="hud"><b>P1</b> ←↑↓→ 移动 · <b>Z</b> 轻腿 · <b>X</b> 中腿 · <b>C</b> 重拳 · <b>A/S/D</b> 组合 · <b>Enter</b> 确认</div>
     <div id="facebar"></div>
     <div id="aibad"></div>
     <div id="speech"></div>

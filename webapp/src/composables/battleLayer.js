@@ -312,9 +312,14 @@ export async function onMatchResult(winner) {
   const { useSurvEndStore } = await import('../stores/survEnd.js');
   const end = useSurvEndStore();
   const battle = useBattleStore();
+  // ★ 2026-12-05 练习模式回归修复：练习「下一局」重开经 restartEngine 复用 retry.ai——
+  //   不刷页开打 URL 没有 ai= 参数，旧默认 3 会把引擎 AI 喂给 P2（站桩被乱打、假人注入失效，
+  //   与首局 51968bc「练习难度直取」同根）。练习永远 0；对战取设置页难度（与首局同源，
+  //   URL 显式带的 ai= 优先——「继续挑战」等场景保留原值）。
+  const { useSettingsStore } = await import('../stores/settings.js');
   const retry = {
     mode: MODE,
-    ai: Number(q.get('ai') || 3),
+    ai: Number(q.get('ai') || (MODE === 'practice' ? 0 : (useSettingsStore().battle.difficulty || 3))),
     p1: q.get('p1') || '', p1a: q.get('p1a') || '', p1b: q.get('p1b') || '',
     p2: q.get('p2') || '', p2a: q.get('p2a') || '', p2b: q.get('p2b') || '',
     conn: q.get('conn') === '1',
@@ -322,7 +327,6 @@ export async function onMatchResult(winner) {
   };
   const title = MODE === 'practice' ? '练习结束' : (winner === 1 ? '对战胜利' : '对战失利');
   // 旁白：文案源三态——agent 模式走 speech 气泡，手写模式用 mapping.versus 旁白
-  const { useSettingsStore } = await import('../stores/settings.js');
   const stg = useSettingsStore();
   const useAgent = (stg.battle.narrSource || 'handwritten') === 'agent';
   let narr = '';

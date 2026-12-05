@@ -33,9 +33,9 @@ export function genericMovesFor(id) {
  *  基本打不出指令）—— 装载后确认没招的角色会隐藏技能条而不是显示废钮。 */
 export const DEFAULT_MOVES = () => [
   { name: '⚡ 波动（下前+重拳）', seq: ['down', 'right', 'c'] },
-  { name: '🔥 升龙（下前+轻拳）', seq: ['down', 'right', 'a'] },
-  { name: '👊 轻拳', seq: ['a'] },
-  { name: '🥊 中拳', seq: ['b'] },
+  { name: '🔥 升龙（下前+轻腿）', seq: ['down', 'right', 'a'] },
+  { name: '👊 轻腿', seq: ['a'] },
+  { name: '🥊 中腿', seq: ['b'] },
   { name: '💥 重拳', seq: ['c'] },
   { name: '🏃 前冲', seq: ['right', 'right'] },
   { name: '↩ 疾退', seq: ['left', 'left'] },

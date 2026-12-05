@@ -1,5 +1,5 @@
 // 焦点导航系统（PS4 式）：摇杆/方向键在 UI 元素间移动焦点，
-// 轻拳 = 确定（点击焦点元素），重拳 = 取消（返回上一级）。
+// 轻腿 = 确定（点击焦点元素），重拳 = 取消（返回上一级）。
 //
 // 【为什么不用 D-pad】用户选定「复用摇杆导航」：不新增 UI 元素，
 //   推上/下 = 焦点上下移，推左/右 = 焦点在「同组内横移」或「调参数」。
@@ -9,8 +9,8 @@
 //   · 焦点用 CSS class '.tfnav-focus' 标记（不用 outline，兼容深色背景）
 //   · 方向键在 grid 里按「行优先」找最近元素：上=上一行同列、下=下一行同列、
 //     左=同行左邻、右=同行右邻
-//   · 轻拳/重拳不是 DOM 事件，而是由摇杆/手柄的按钮映射进来：
-//     'a'(轻拳) → 激活焦点元素；'b'/'c'(重拳) → 取消/返回
+//   · 轻腿/重拳不是 DOM 事件，而是由摇杆/手柄的按钮映射进来：
+//     'a'(轻腿) → 激活焦点元素；'b'/'c'(重拳) → 取消/返回
 //
 // 【参数调节】可聚焦元素若带 data-tfnav-adjust（值域 min/max/step），
 //   左/右在「该元素是 range/number/select」时会调值而不是移动焦点。
@@ -185,12 +185,12 @@ export function adjustFocused(delta) {
   return false;
 }
 
-/** 激活焦点元素（轻拳 = 确定） */
+/** 激活焦点元素（轻腿 = 确定） */
 export function activateFocused() {
   if (!focusEnabled()) return false;
   const cur = grid.items[focusIndex.value];
   if (!cur) return false;
-  // 有 adjust 的元素（如 range）→ 轻拳 = 切换/进入编辑；没有就点它
+  // 有 adjust 的元素（如 range）→ 轻腿 = 切换/进入编辑；没有就点它
   if (cur.activate) { cur.activate(); return true; }
   cur.el.click();
   return true;

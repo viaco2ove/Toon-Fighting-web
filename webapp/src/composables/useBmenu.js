@@ -96,7 +96,7 @@ const MOVE_NAME_CN = {
   hien: '飞燕疾脚', ryuuko: '龙虎乱舞', tenti: '天地霸凰拳',
   haou: '霸王翔吼拳', hauo: '霸王翔吼拳',
 };
-const MOVE_SUFFIX_CN = { x: '攻X', y: '攻Y', a: '轻拳', b: '中拳', c: '重拳', z: '攻Z' };
+const MOVE_SUFFIX_CN = { x: '攻X', y: '攻Y', a: '轻腿', b: '中腿', c: '重拳', z: '攻Z' };
 
 /** 指令中文名（清单 name_cn > 泛技能借名 > 内置词根表） */
 export function moveCnName(id, m) {
@@ -166,7 +166,7 @@ export function renderMenuMoves(id) {
   mv.appendChild(tabs);
   const legend = document.createElement('div');
   legend.className = 'bm-ai-note';
-  legend.textContent = '指令读法：A=轻拳 B=中拳 C=重拳 X/Y/Z=攻击；「蓄」=按住保持（数字=帧数）；「未接线」=资产有定义但状态机没引用，搓了无反应';
+  legend.textContent = '指令读法：A=轻腿 B=中腿 C=重拳 X/Y/Z=攻击；「蓄」=按住保持（数字=帧数）；「未接线」=资产有定义但状态机没引用，搓了无反应';
   mv.appendChild(legend);
   if (aiCount) {
     const note = document.createElement('div');

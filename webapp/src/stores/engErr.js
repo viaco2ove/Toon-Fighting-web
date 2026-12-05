@@ -52,7 +52,8 @@ export const useEngErrStore = defineStore('engErr', {
         ? snap.p2.slice()
         : (r.p2 ? String(r.p2).split(',').filter(Boolean) : (q.get('p2') ? [q.get('p2')] : []));
       const ai = (snap && snap.ai != null) ? snap.ai
-        : (r.ai != null ? r.ai : (q.get('ai') != null ? Number(q.get('ai')) : 3));
+        : (r.ai != null ? r.ai : (q.get('ai') != null ? Number(q.get('ai')) : (mode === 'practice' ? 0 : 3)));
+      // ★ 2026-12-05 练习回归修复：无快照兜底也不能把引擎 AI 喂给练习 P2（假人=前端注入，需人控）。
       return { mode, p1, p2, ai, stage: r.stage };
     },
 

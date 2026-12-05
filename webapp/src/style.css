@@ -847,11 +847,11 @@
     border:1px solid rgba(255,255,255,.35);box-shadow:0 6px 14px rgba(0,0,0,.5)}
   #pad .bt button small{display:block;font-size:9px;font-weight:700;letter-spacing:.1em;margin-top:1px;opacity:.85}
   #pad .bt button:active,#pad .bt button.pressed{filter:brightness(1.35)}
-  #pad .bt .a{left:0;bottom:158px}
-  #pad .bt .b{right:0;bottom:158px}
+  #pad .bt .a{left:0;bottom:158px;background: #b0525252;}
+  #pad .bt .b{right:0;bottom:158px;background: #659eb285;}
   #pad .bt .c{left:0;bottom:78px}
-  #pad .bt .x{right:0;bottom:78px}
-  #pad .bt .y{left:0;bottom:0}
+  #pad .bt .x{right:0;bottom:78px;background: #7f4f8a70;}
+  #pad .bt .y{left:0;bottom:0;background: #588a4f70;}
   #pad .bt .z{right:0;bottom:0}
   #pad .joyu{position:absolute;left:26px;bottom:200px;font-size:10.5px;color:var(--dim);letter-spacing:.1em}
   #pad .stbtn{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);cursor:pointer;font-family:inherit;

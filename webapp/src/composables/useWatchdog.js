@@ -60,7 +60,7 @@ export function installWatchdog() {
   // ---- 按键回显 + 焦点自检 ----
   const P1_ACTION_DESC = {
     up: '↑ 上', down: '↓ 下', left: '← 左', right: '→ 右',
-    a: '轻拳 A', b: '中拳 B', c: '重拳 C',
+    a: '轻腿 A', b: '中腿 B', c: '重拳 C',
     x: 'X 键', y: 'Y 键', z: 'Z 键', start: '确认 Start', d: '辅助 D', w: '辅助 W',
   };
   const P1_TOKEN_MAP = {};

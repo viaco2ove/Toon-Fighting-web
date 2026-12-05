@@ -148,7 +148,7 @@ export function installPad() {
   }
   for (const btn of padEl.querySelectorAll('button[data-act]')) {
     btn.addEventListener('pointerdown', (e) => {
-      // ★导航模式（主界面/选人/设置）：轻拳=确定（激活焦点），重拳=取消（返回）
+      // ★导航模式（主界面/选人/设置）：轻腿=确定（激活焦点），重拳=取消（返回）
       //   焦点由各屏通过 setFocusables() 注册
       if (!engineStartedFlag && navMode()) {
         e.preventDefault();
@@ -162,7 +162,7 @@ export function installPad() {
           if (window.__tfPadSelPress(act) === true) return;
         }
         if (act === 'a' || act === 'x') {
-          activateFocused();      // 轻拳 = 确定
+          activateFocused();      // 轻腿 = 确定
         } else if (act === 'b' || act === 'c' || act === 'y' || act === 'z') {
           cancelFocused();        // 重拳 = 取消
         }

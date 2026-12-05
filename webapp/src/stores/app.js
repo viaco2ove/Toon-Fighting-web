@@ -58,6 +58,12 @@ export const useAppStore = defineStore('app', {
         battle.curP2 = rs.p2[0] || rs.p1[0];
         this.screen = 'battle';
         let ai = this.selDifficulty();
+        // ★ 2026-12-05 练习模式回归修复（12-01 51968bc 引入）：练习假人行为（站桩/跳跃/防守/
+        //   自由攻击）由战斗菜单前端周期注入 P2 按键驱动，要求 P2=人控（ai=0）——引擎 AI（ai>0）
+        //   走 sys.aiInput 随机按键，KeyboardEvent 注入进不了 AI 输入通道，站桩也会被引擎 AI
+        //   乱打、三个假人行为全失效（用户实报「练习站桩但 P2 在攻击我」）。练习 P2 永远 ai=0，
+        //   难度只在对战（直取）与生存（survAiAt）生效。
+        if (shared.MODE === 'practice') ai = 0;
         if (shared.MODE === 'survival') {
           try {
             const { survAiAt, survStageNow } = await import('../composables/survival.js');

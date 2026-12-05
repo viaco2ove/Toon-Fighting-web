@@ -36,7 +36,7 @@ export const RES_CHOICES = [
 
 export const KEY_ACTIONS = [
   ['up', '上移'], ['down', '下移'], ['left', '左移'], ['right', '右移'],
-  ['a', '轻拳 A'], ['b', '中拳 B'], ['c', '重拳 C'],
+  ['a', '轻腿 A'], ['b', '中腿 B'], ['c', '重拳 C'],
   ['x', 'X 攻击'], ['y', 'Y 攻击'], ['z', 'Z 攻击'],
   ['start', '确认 / Start'], ['d', '辅助键 D'], ['w', '辅助键 W'],
 ];
@@ -46,7 +46,7 @@ export const KEY_ACTIONS = [
  *  另加 menu（引擎的 bM，对应 HOME/GUIDE 键）。 */
 export const PAD_ACTIONS = [
   ['up', '上移'], ['down', '下移'], ['left', '左移'], ['right', '右移'],
-  ['a', '轻拳 A'], ['b', '中拳 B'], ['c', '重拳 C'],
+  ['a', '轻腿 A'], ['b', '中腿 B'], ['c', '重拳 C'],
   ['x', 'X 攻击'], ['y', 'Y 攻击'], ['z', 'Z 攻击'],
   ['start', '确认 / Start'], ['d', '辅助键 D'], ['w', '辅助键 W'],
   ['menu', '菜单'],
