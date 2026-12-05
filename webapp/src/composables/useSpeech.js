@@ -155,6 +155,43 @@ async function speakBackend(side, c, text) {
   }
 }
 
+/** 对战「局」级旁白预生成（2026-12-05 用户拍板：加载时后台生成，显示在结算过场/揭幕）：
+ *  beginMatch 阶段并发 narrIntro/narrWin/narrLose 三请求（speech-agent.cjs 旁白 kind，
+ *  第三人称解说、不扮演角色），结果缓存 window.__tfMatchNarr.{intro,win,lose}（Promise）。
+ *  揭幕 intro / 结算 win/lose 直接取缓存；agent 失败 → null → intro 回落手写 vsNarr、
+ *  win/lose 落结算面板默认文案。仅对战/练习 + agent/smart 档预生成（handwritten/auto 无需求）。
+ *  ⚠️ 不依赖 conn.roster（旁白是解说不是角色台词，本地 MUGEN 对战也要能出）。 */
+export function prefetchMatchNarr() {
+  if (shared.MODE === 'survival') return null;
+  try {
+    const st = useSettingsStore();
+    const src = st.battle.narrSource || 'handwritten';
+    if (src !== 'agent' && src !== 'smart') return null;
+    const battle = useBattleStore();
+    const conn = useConnStore();
+    // 本局信息：双方角色（故事角色带职业，本地实体用 id）
+    const nm = (id) => {
+      if (!id) return '';
+      const c = ((conn.roster && conn.roster.storyChars) || []).find((x) => x.charId === id);
+      return id + (c ? '（' + c.name + (c.profession ? '·' + c.profession : '') + '）' : '');
+    };
+    const ctx = '【我方】' + nm(battle.curP1) + '\n【对手】' + nm(battle.curP2);
+    const run = async (kind) => {
+      try {
+        const r = await fetch('/api/conn/agent/speech', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(25000),
+          body: JSON.stringify({ side: 'p1', kind, storyName: conn.storyName, worldText: worldText(), extraContext: ctx }),
+        }).then((x) => x.json());
+        return r && r.ok ? String(r.text).slice(0, 80) : null;
+      } catch { return null; }
+    };
+    const mn = { intro: run('narrIntro'), win: run('narrWin'), lose: run('narrLose') };
+    window.__tfMatchNarr = mn;
+    return mn;
+  } catch { return null; }
+}
+
 /** 开场链：倒数 + intro 双方并发 + 随机发言轮询（旧 battleIntro 口径） */
 export function battleIntro() {
   const st = useSettingsStore();
@@ -176,6 +213,16 @@ export function battleIntro() {
       const n = shared.MODE === 'survival' ? survNarr('intro') : vsNarr('intro');
       if (n) setTimeout(() => showSpeech('p2', n), 600);
     });
+  } else {
+    // ★ 2026-12-05 局旁白（预生成）：agent/smart 档揭幕显示 narrIntro 缓存（P2 侧气泡，
+    //   与手写 intro 同位）；预生成失败回落手写 vsNarr，两者都空=不显示。
+    Promise.resolve(window.__tfMatchNarr && window.__tfMatchNarr.intro).then((t) => {
+      if (t) { showSpeech('p2', t); return; }
+      return import('./survival.js').then(({ vsNarr }) => {
+        const n = vsNarr('intro');
+        if (n) showSpeech('p2', n);
+      });
+    }).catch(() => { });
   }
   agentSay('p1', 'intro');
   agentSay('p2', 'intro');

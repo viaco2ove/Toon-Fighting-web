@@ -57,8 +57,62 @@ const PROMPTS = {
   },
 };
 
+// ── 对战「局」级旁白（2026-12-05 用户拍板：加载时后台生成）────────────────────
+// 与角色台词不同：旁白是第三人称解说（不扮演角色），交代本局开场/胜负。
+// kind: narrIntro / narrWin / narrLose —— 前端 beginMatch 阶段预取，结算/揭幕直接取缓存。
+const NARR_SYSTEM = [
+  '你是格斗对局的旁白解说（第三人称），为《{story}》的本局格斗做旁白。',
+  '',
+  '# 世界观',
+  '{world}',
+  '',
+  '# 说话方式',
+  '- 冷静的解说旁白，交代场局与气氛，可以带一点世界观的味道。',
+  '- 不扮演任何角色、不写台词引号、不写动作提示、不要任何前缀标签。',
+  '',
+  '# 输出',
+  '只输出旁白本身，一两句话，40 字以内。不要 JSON、不要代码围栏、不要多余解释。',
+].join('\n');
+
+const NARR_PROMPTS = {
+  narrIntro: {
+    ask: '本局格斗即将开始（双方已在场中亮相对峙）。',
+    want: '一段交代本局开场气氛的旁白',
+    extra: '点出双方登场与对局开始的张力，不剧透结果。',
+  },
+  narrWin: {
+    ask: '本局格斗刚刚结束，我方（P1）获胜。',
+    want: '一段本局胜利结算的旁白',
+    extra: '收束本局，带一点胜负余韵，不重复伤害数字。',
+  },
+  narrLose: {
+    ask: '本局格斗刚刚结束，我方（P1）战败。',
+    want: '一段本局失败结算的旁白',
+    extra: '收束本局，留有再来的余地，不写死亡。',
+  },
+};
+
 // 构造一次发言请求的入参（BFF 用；systemPrompt + userPrompt 交给后端 plugin-llm）
 function buildSpeechRequest({ side, kind, role, storyName, worldText, extraContext }) {
+  // 旁白系 kind：第三人称解说，不注入角色人设
+  if (NARR_PROMPTS[kind]) {
+    const p = NARR_PROMPTS[kind];
+    const system = NARR_SYSTEM
+      .replace('{story}', storyName || '（未命名故事）')
+      .replace('{world}', worldText || '（未提供世界观，按格斗场的气氛自由发挥）');
+    const user = [
+      '【当前处境】' + p.ask,
+      extraContext ? '【本局信息】\n' + extraContext : '',
+      '',
+      '请写' + p.want + '，40 字以内。' + p.extra,
+      '只输出旁白本身。',
+    ].filter(Boolean).join('\n');
+    return {
+      agentName: 'plugin-llm',
+      aiConfigKey: 'storyMiniGameModel',
+      input: { systemPrompt: system, userPrompt: user },
+    };
+  }
   const persona = buildPersona(role);
   const system = SPEECH_SYSTEM
     .replace('{story}', storyName || '（未命名故事）')

@@ -338,6 +338,14 @@ export async function onMatchResult(winner) {
   let narr = '';
   if (!useAgent) {
     try { narr = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
+  } else {
+    // ★ 2026-12-05 局旁白（预生成）：agent/smart 档结算面板显示 narrWin/narrLose 缓存；
+    //   预生成失败（null/未发起）→ 落默认文案，胜者台词气泡（agentSay 'win'）保持。
+    try {
+      const mn = window.__tfMatchNarr || {};
+      const t = await (winner === 1 ? mn.win : mn.lose);
+      if (t) narr = t;
+    } catch { /* 预生成不可用 */ }
   }
   const msg = narr || (winner === 1 ? 'P1 获胜 · 可再来一局或重新选人' : winner === 2 ? 'P2 获胜' : '平局/对局中止');
   end.open(winner === 1 ? 'win' : 'lose', title, msg, retry);
