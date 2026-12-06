@@ -385,6 +385,22 @@ const authMode = ref('login'); // login | register
 const stUser = ref('');
 const stPass = ref('');
 const authMsg = ref({ cls: '', text: '' });
+// 语音能力自检（2026-12-06）：Android WebView 没有 speechSynthesis、APK 走原生系统 TTS；
+// 选了「文字+语音朗读」但本机没有可用引擎时要如实提示（不再无声装有声）
+const speechHint = ref('台词气泡 + 朗读，agent 生成失败自动跳过');
+onMounted(async () => {
+  try {
+    const { ttsStatus } = await import('../composables/useSpeech.js');
+    const s = await ttsStatus();
+    if (s.via === 'native') {
+      speechHint.value = s.available
+        ? ('系统 TTS 引擎：' + (s.engine || '内置') + '，读台词不用联网')
+        : '本机没有可用的语音引擎，「语音朗读」不会出声';
+    } else if (s.via === 'none') {
+      speechHint.value = '本环境没有语音合成能力，「语音朗读」不会出声';
+    }
+  } catch (e) { /* 检测失败保留默认提示 */ }
+});
 function switchAuthMode(m) {
   authMode.value = m;
   stPass.value = '';
@@ -669,7 +685,7 @@ function logoutHint() {
             <option value="auto">跟随 survival.json 每关配置[auto]</option>
             <option value="smart">智能：生存跟配置，对战用 agent[smart]</option>
           </select></div>
-        <div class="setting-line"><label>开场发言</label><span class="hint">agent 流式生成，出错/超时自动跳过</span>
+        <div class="setting-line"><label>开场发言</label><span class="hint">{{ speechHint }}</span>
           <select id="st-speech" v-model="st.battle.speech" @change="st.save()">
             <option value="text">文字气泡</option>
             <option value="voice">文字 + 语音朗读</option>

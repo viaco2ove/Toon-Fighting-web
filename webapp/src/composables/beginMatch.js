@@ -90,18 +90,11 @@ export async function beginMatch(p1List, p2List, aiVal, p1Ai = 0) {
   resetResultPolling(); // 轮询基线重置：上一场次的 tf-result.ini 不触发本局误结算
   battle.curP1 = p1List[0];
   battle.curP2 = p2List[0] || p1List[0];
-  // ★ 2026-12-05 对战「局」旁白预生成（用户拍板：加载时后台生成）——curP1/curP2 落定后
-  //   立刻并发 narrIntro/narrWin/narrLose 三请求（agent/smart 档），揭幕/结算直接取缓存。
+  // ★ 2026-12-06 发言重构：startMatchSpeech = 清上一局朗读/台词 → agent 档后台预生成本局
+  //   四句（加载 P1 入场 / 揭幕 P2 叫阵 / 结算 P1·P2 胜）→ 加载画面显示第一句（P1 说）。
   //   useSpeech 动态 import（此处静态导会成环：useSpeech←battleLayer←beginMatch 链）。
-  //   同点：需求① 加载期 intro（#loadnarr 显示第 1 条，揭幕再显示第 2 条不同文案）；
-  //   每局重置 intro pair 与回合发言缓存。
   try {
-    window.__tfIntroPair = null;
-    window.__tfRoundSpeech = null;
-    import('./useSpeech.js').then(({ prefetchMatchNarr, showLoadingNarr }) => {
-      prefetchMatchNarr();
-      showLoadingNarr();
-    });
+    import('./useSpeech.js').then(({ startMatchSpeech }) => startMatchSpeech()).catch(() => { });
   } catch { /* 预生成失败不影响开打 */ }
   // 本局编队快照：结算面板「继续挑战/下一局」按这个重打。
   // 选人屏开打时 URL 没有 p1/p2 参数，靠 URL 反查只会拿到空串（2026-12-01 bug2 根因）。

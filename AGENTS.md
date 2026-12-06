@@ -148,6 +148,13 @@ Node 版本 v22.23.2，直接跑，不需要装依赖。
    - **改 cmd 必须同步资产集 manifest.json 的 files 表 + bump stamp**（改后 local86/local94/local7），手机端资产集是独立数据要 push-pack 重推三包。对照探针 `.cache/probe-wildai-caipan.mjs <label> [secs] [ai] [P2charId]`（hook console.log 统计 TF_HIT:v=1；KO 后前端 6s reload 丢 window 数据 → 每 3s 抄快照取最大）；人控冒烟 `.cache/smoke-caipan-human.mjs`。补丁后 ai=2 → 2击/178伤/0KO，低于赵大川 ai=2 的 9击/344伤（裁判不再独猛）。
    - 教训：①「helper 与 root 同帧同输入 → 玩家判定必然抢先自灭 → 野AI不可能点亮」的推演被实测推翻（时序竞争实际发生）——**推演必须让位给实测**；②Git Bash 的 grep 在中文路径下全是假阴性（报错被 2>/dev/null 吞掉后 0 输出像 0 命中），**搜 MUGEN 包文本一律用 node latin1 读**。
 
+17. **发言与语音链路（2026-12-06 重构，改台词/语音前必读）。**
+   - **提示词单一源在前端** `webapp/src/composables/speechPrompts.js`（角色台词 + face 叫阵 kind）；发言请求走通用通道 `/api/conn/agent/chat`（PC=serve.cjs 已有、APK=ConnApi.java 透传读超时 45s）。**不要在 server/lib/speech-agent.cjs 加新 kind**（它只剩旧版 index.html 入口在用）。改提示词不动 Java、PC 不用重启 8100。
+   - **Android WebView 没有 speechSynthesis**（Chromium issue 40417848，PLU110 实测 undefined）——APK 语音走原生 `TtsPlugin.java`（系统 TextToSpeech；**targetSdk≥30 必须在 AndroidManifest `<queries>` 声明 TTS_SERVICE**，否则绑定不到引擎；EngineInfo 只有公有字段 `name`）。设置页 hint 有 ttsStatus 能力自检。PC 浏览器注意 cancel() 后要隔 ~90ms 再 speak（Chromium issue 41436964）、getVoices 异步。
+   - **语音唯一出口 speakLines**（useSpeech.js）：所有气泡/加载台词/结算横幅都经它串行朗读；全链观测点 `window.__tfSpeechLog`（bubble/speak/roundStart/roundEnd…）、朗读序列 `__tfSpokenLog`、探针钩子 `__tfTts` / `__tfInjectOver`（不开引擎注入 TF_OVER）。
+   - **局台词口径**：加载期 `#loadnarr`=P1 入场（说话人行=圆头像+名字+台词）、揭幕=P2 叫阵（与加载期文案不同）、结算=胜者感言（#vnarr 横幅带说话人+朗读，与结算面板 msg 同一句，matchEndLine 缓存）；回合开始**双方各一条**（agent/兜底池都双方）、回合结束=胜方一条；随机发言 5s/30% 仅 agent/smart 档。
+   - **★比分/回合结束发言的真源在 battle store**：`onTfOver` 曾读写 `shared.rannScore`（shared.js 无此字段）→ 每回合同步抛 TypeError 且被 `.catch(()=>{})` 吞 → 比分横幅/回合结束发言自 Vue 迁移起静默失效（12-06 mini 探针实锤修复）。**追加在 onTfOver 比分累加之后的代码会因同类错误静默消失——异步 import 一律挂函数末尾，别夹在同步赋值中间**。
+
 ## 键位
 
 - P1：`←↑↓→`，A=`z` B=`x` C=`c` X=`a` Y=`s` Z=`d`，Start=`Enter`，D=`q` W=`w`，Esc

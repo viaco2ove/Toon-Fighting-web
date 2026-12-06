@@ -67,6 +67,8 @@ public class ConnApi {
             if (path.startsWith("/api/conn/session-data/")) return sessionData(req);
             if (path.equals("/api/conn/login")) return login(req);
             if (path.equals("/api/conn/register")) return login(req);
+            // 通用 LLM 通道（发言 agent 用）：提示词在前端构造，这里只透传给后端 plugin-llm
+            if (path.equals("/api/conn/agent/chat")) return agentChat(req);
             if (path.startsWith("/api/conn/agent/")) return notSupported("agent");
             if (path.equals("/api/conn/story")) {
                 JSONObject o = new JSONObject();
@@ -361,12 +363,74 @@ public class ConnApi {
         return McpHttpServer.Response.json(o.toString());
     }
 
+    // ------------------------------------------------------------ agent/chat
+
+    /**
+     * 发言 agent 的通用 LLM 通道：把前端的 systemPrompt + userPrompt 透传给后端
+     * plugin-llm（POST /plugin/agentRun），与 serve.cjs 的 /api/conn/agent/chat 同契约。
+     * 提示词的单一源在 webapp/src/composables/speechPrompts.js —— 改台词风格不用动 Java。
+     * 生成要等模型：读超时放宽到 45s（默认 20s 会掐掉慢生成；前端 15~25s 先超时跳过）。
+     */
+    private McpHttpServer.Response agentChat(McpHttpServer.Request req) throws Exception {
+        JSONObject body = new JSONObject(req.body == null || req.body.isEmpty() ? "{}" : req.body);
+        String systemPrompt = body.optString("systemPrompt", "").trim();
+        String userPrompt = body.optString("userPrompt", "").trim();
+        String aiConfigKey = body.optString("aiConfigKey", "storyMiniGameModel");
+        if (systemPrompt.isEmpty()) {
+            JSONObject o = new JSONObject();
+            o.put("ok", false);
+            o.put("error", "systemPrompt 必填（后端 plugin-llm 通道要求）");
+            return McpHttpServer.Response.json(o.toString());
+        }
+        if (userPrompt.isEmpty()) {
+            JSONObject o = new JSONObject();
+            o.put("ok", false);
+            o.put("error", "userPrompt 为空");
+            return McpHttpServer.Response.json(o.toString());
+        }
+        try {
+            JSONObject r = bf("/plugin/agentRun", new JSONObject()
+                    .put("agentName", "plugin-llm")
+                    .put("aiConfigKey", aiConfigKey)
+                    .put("input", new JSONObject()
+                            .put("systemPrompt", systemPrompt)
+                            .put("userPrompt", userPrompt)), true, "POST", 45000);
+            if (r != null && r.has("ok") && !r.optBoolean("ok", true)) {
+                JSONObject o = new JSONObject();
+                o.put("ok", false);
+                o.put("error", r.optString("error", "模型调用失败"));
+                return McpHttpServer.Response.json(o.toString());
+            }
+            JSONObject out = r == null ? null : r.optJSONObject("output");
+            String text = out == null ? "" : out.optString("text", out.optString("content", "")).trim();
+            JSONObject o = new JSONObject();
+            if (text.isEmpty()) {
+                o.put("ok", false);
+                o.put("error", r == null ? "后端没有响应" : r.optString("error", "模型返回为空"));
+            } else {
+                o.put("ok", true);
+                o.put("text", cut(text, 400));
+            }
+            return McpHttpServer.Response.json(o.toString());
+        } catch (Exception e) {
+            JSONObject o = new JSONObject();
+            o.put("ok", false);
+            o.put("error", e.getMessage() == null ? String.valueOf(e) : e.getMessage());
+            return McpHttpServer.Response.json(o.toString());
+        }
+    }
+
     // ------------------------------------------------------------ 后端调用
 
     /**
      * 调后端（{code,data,message} 解包 + Bearer 鉴权），等价 serve.cjs 的 bf()。
      */
     private JSONObject bf(String pathname, JSONObject body, boolean auth, String method) throws Exception {
+        return bf(pathname, body, auth, method, 20000);
+    }
+
+    /** 带读超时的版本（LLM 生成类调用要放宽）。 */
+    private JSONObject bf(String pathname, JSONObject body, boolean auth, String method, int readTimeoutMs) throws Exception {
         String base = config.getBackendUrl();
         if (base == null || base.trim().isEmpty()) throw new Exception("未配置后端地址（设置 → MCP 服务）");
         String b = base.trim();
@@ -377,7 +441,7 @@ public class ConnApi {
         // 否则 JS 先报笼统的「signal timed out」，Java 侧精确的
         // refused / connect timed out 就传不回界面了
         conn.setConnectTimeout(5000);
-        conn.setReadTimeout(20000);
+        conn.setReadTimeout(readTimeoutMs);
         conn.setRequestProperty("Accept", "application/json");
         if (auth) {
             String token = config.getToken();

@@ -219,3 +219,12 @@ export function vsNarr(kind) {
   if (!Array.isArray(list) || !list.length) return null;
   return list[Math.floor(Math.random() * list.length)];
 }
+
+/** 局级文案统一入口（2026-12-06 加载台词/结算台词改成角色发言后三模式共用）：
+ *  生存=survival.json（Boss/关卡白优先 → 默认池），对战/练习=mapping.versus */
+export function matchNarr(kind) {
+  return shared.MODE === 'survival' ? survNarr(kind) : vsNarr(kind);
+}
+export function matchNarrPool(kind) {
+  return shared.MODE === 'survival' ? survNarrPool(kind) : vsNarrPool(kind);
+}

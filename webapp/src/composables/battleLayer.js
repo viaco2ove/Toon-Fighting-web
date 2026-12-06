@@ -26,34 +26,34 @@ let lostRounds = { 1: 0, 2: 0 };
 let vnarrT = 0;
 let vnarrAdd = 0;
 
-/** 局文案横幅（#vnarr，2026-12-05 用户拍板「局文案显示在结算过场」）：
+/** 整局结算台词横幅（#vnarr，2026-12-05 用户拍板「局文案显示在结算过场」；2026-12-06 改成角色发言）：
  *  整场结束后引擎切胜者画面（Victory Screen，enabled=1 time=300 帧≈5s，背景 system.sff g100
  *  两张层叠滚动 + 胜者 9000,2 立绘 + font2 渲染的静态英文 "Winner!"）。本横幅在其文字区
- *  （canvas y≈192/240 → bottom 14%）盖显示本局胜负旁白：
- *    agent/smart 档=beginMatch 预生成缓存（__tfMatchNarr.win/lose），失败回落手写 vsNarr；
- *    handwritten/auto=直接手写 vsNarr。
+ *  （canvas y≈192/240 → bottom 14%）盖显示**胜者的整局感言**（KOF 惯例：Victory Screen=胜者台词），
+ *  带头像+名字并朗读：
+ *    agent/smart 档=beginMatch 预生成缓存（__tfMatchNarr.winP1/winP2），失败回落手写 win/lose 池；
+ *    handwritten/auto=直接手写。横幅与结算面板共用同一句（matchEndLine 缓存）。
  *  时机：TF_OVER 后引擎走 over.wintime(45)+win.time(60) 链再切胜者画面 → 经验 ~2.5s 淡入、
  *  4.5s 后收；结算面板由 tf-result 轮询弹出（在其上）会自然盖住。 */
 async function showVictoryNarr(winner) {
   try {
     const el = document.getElementById('vnarr');
     if (!el) return;
-    const { useSettingsStore } = await import('../stores/settings.js');
-    const src = useSettingsStore().battle.narrSource || 'handwritten';
-    let text = '';
-    if (src === 'agent' || src === 'smart') {
-      const mn = window.__tfMatchNarr || {};
-      text = (await (winner === 1 ? mn.win : mn.lose)) || '';
-    }
-    if (!text) {
-      text = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || '';
-    }
-    if (!text) return;
-    el.querySelector('.t').textContent = text;
-    el.classList.toggle('lose', winner !== 1);
+    const { matchEndLine, renderSpeakerLine, speakLines } = await import('./useSpeech.js');
+    // 结算台词最多等 agent 4s；横幅固定在 TF_OVER 后 2.5s（引擎切胜者画面的经验时刻）亮
+    const lineP = matchEndLine(winner, 4000);
     clearTimeout(vnarrT);
     clearTimeout(vnarrAdd);
-    vnarrAdd = setTimeout(() => el.classList.add('on'), 2500);
+    vnarrAdd = setTimeout(async () => {
+      const { side, text } = await lineP;
+      if (!text || window.__tfMatchSettled) return;
+      renderSpeakerLine(el, side, text);
+      el.classList.toggle('lose', winner !== 1);
+      el.classList.add('on');
+      window.__tfVnarrShown = Date.now(); // 探针观测点
+      // 朗读不插队：回合结束那句还在读就排在它后面
+      speakLines([{ side, text }], { flush: false });
+    }, 2500);
     vnarrT = setTimeout(() => el.classList.remove('on'), 2500 + 4500);
   } catch { /* 横幅失败不影响结算 */ }
 }
@@ -74,7 +74,7 @@ export function resetBattleSession() {
   clearTimeout(vnarrAdd);
   vnarrT = 0;
   const vn = document.getElementById('vnarr');
-  if (vn) vn.classList.remove('on', 'lose');
+  if (vn) { vn.classList.remove('on', 'lose', 'p2'); vn.innerHTML = ''; }
 }
 
 export function aiLabel(v) {
@@ -103,7 +103,10 @@ export function showAIBadge(v) {
  *    改成：按 battle.curP1/curP2（= 实际开打的那个）反查故事角色，
  *    查不到就用 charMeta.displayName + /api/portrait 兜底。
  */
-function faceInfo(side) {
+/** 说话人信息（名字/头像/职业）：头像条、发言气泡、加载台词、结算横幅共用同一口径。
+ *  ★ 2026-12-01：按【实际开打的 charId】反查，不再按 roster 的 side 查
+ *    （选人屏选的 P2 与故事预设的 P2 可能不是同一个角色） */
+export function faceInfo(side) {
   const conn = useConnStore();
   const battle = useBattleStore();
   const pack = usePackStore();
@@ -267,29 +270,36 @@ export function onTfOver(payload) {
   if (w === 1) lostRounds[2]++;
   else if (w === 2) lostRounds[1]++;
   else { lostRounds[1]++; lostRounds[2]++; }
-  // ★ 2026-12-05 局文案横幅（用户拍板「局文案显示在结算过场」）：整场结束=某方丢满摊命数，
-  //   在引擎胜者画面（Victory Screen ≈5s 窗口）盖 "Winner!" 文字区显示本局胜负旁白。
-  //   versus 摊命恒 3（kofTeam：1人=3命、2人=2+1、3人=3命）；practice 不摊命=编队人数；
-  //   survival 不用横幅（结算面板已有文案）。
+  // ★ 2026-12-05 局结算台词横幅（用户拍板「局文案显示在结算过场」+「结算的文案交给角色发言」）：
+  //   整场结束=某方丢满摊命数，在引擎胜者画面（Victory Screen ≈5s 窗口）盖 "Winner!" 文字区
+  //   显示胜者的整局感言（带头像名字 + 朗读）。三模式统一（2026-12-06 起生存也走横幅）：
+  //   versus 摊命恒 3（kofTeam：1人=3命、2人=2+1、3人=3命）；survival/practice 不摊命=编队人数。
   const battle = useBattleStore();
-  if (shared.MODE !== 'survival' && w !== 0) {
+  if (w !== 0) {
     const totalEnemy = shared.MODE === 'versus' ? 3 : (((battle.roster && battle.roster.p2) || []).length || 1);
     const totalSelf = shared.MODE === 'versus' ? 3 : (((battle.roster && battle.roster.p1) || []).length || 1);
     if ((w === 1 && lostRounds[2] >= totalEnemy) || (w === 2 && lostRounds[1] >= totalSelf)) {
       showVictoryNarr(w === 1 ? 1 : 2);
     }
   }
-  if (w === 1) shared.rannScore[1] = (shared.rannScore[1] || 0) + 1;
-  // ★ 2026-12-05 需求③：回合结束发言——显示胜方 roundEnd 预生成缓存（超时/失败走手写兜底）。
-  //   整场最后回合也发（气泡与 #vnarr 横幅并存，互不冲突）。
+  // ★ 2026-12-06 mini 探针实锤的迁移漏项：比分真源在 battle store（stores/battle.js，
+  //   beginMatch/restartEngine 都重置 battle.rannScore），此前这里读写的是 shared.rannScore
+  //   （state/shared.js 根本没有该字段=undefined）→ onTfOver 每回合在比分累加行同步抛
+  //   TypeError → 比分横幅永不更新、__tfOverN/OverLast 不写、其后的回合结束发言全被跳过
+  //   （用户报「回合结束没有发言」的真正根因，Vue 迁移起就坏）。
+  if (w === 1) battle.rannScore[1] = (battle.rannScore[1] || 0) + 1;
+  else if (w === 2) battle.rannScore[2] = (battle.rannScore[2] || 0) + 1;
+  // ★ 2026-12-05 需求③：回合结束发言——胜方 roundEnd 预生成缓存（超时/失败走兜底）。
+  //   整场最后回合也发（气泡与 #vnarr 结算横幅并存：回合感言 → 2.5s 后整局感言）。
+  //   ⚠️ 12-05 版曾把这句插在两个比分累加中间造成 else-if 死分支（P2 赢回合比分不加），
+  //   12-06 复盘修回——异步 import 挂最后，比分累加保持同步顺序。
   if (w === 1 || w === 2) {
     import('./useSpeech.js').then(({ showRoundEnd }) => showRoundEnd(w)).catch(() => { });
   }
-  else if (w === 2) shared.rannScore[2] = (shared.rannScore[2] || 0) + 1;
   const big = document.getElementById('rann-big');
   const sub = document.getElementById('rann-sub');
   if (big) big.textContent = w === 1 ? 'WIN' : w === 2 ? 'LOSE' : 'DRAW';
-  if (sub) sub.textContent = (r ? '回合 ' + r + ' · ' : '') + shared.rannScore[1] + ' : ' + shared.rannScore[2];
+  if (sub) sub.textContent = (r ? '回合 ' + r + ' · ' : '') + battle.rannScore[1] + ' : ' + battle.rannScore[2];
   rannEl.classList.remove('lose', 'draw');
   if (w === 2) rannEl.classList.add('lose');
   else if (w === 0) rannEl.classList.add('draw');
@@ -323,27 +333,11 @@ export async function onMatchResult(winner) {
     const surv = await import('../stores/surv.js').then((m) => m.useSurvStore());
     const rec = surv.read(survStoryKey());
     const best = (rec && rec.best) || stage;
-    // 旁白（survNarr 是 Boss/关卡白优先，无配置给默认文案）；
-    // 文案源三态（2026-12-01）：agent 模式旁白走 speech 气泡（agentSay），面板用默认文案
-    const { useSettingsStore } = await import('../stores/settings.js');
-    const stg = useSettingsStore();
-    const stageCfg = (surv.cfg && (function () {
-      const bosses = surv.cfg.bosses || {};
-      for (const k of ['mini', 'mid', 'final']) {
-        const b = bosses[k];
-        if (b && Number(b.stage) === stage && b.narrSource) return b.narrSource;
-      }
-      const s2 = surv.cfg.stages && surv.cfg.stages[String(stage)];
-      return (s2 && s2.narrSource) || null;
-    })());
-    const src = stg.battle.narrSource || 'handwritten';
-    // ★ 2026-12-05 加 smart（用户拍板）：生存侧 smart 与 auto 同义——跟随每关 narrSource，
-    //   该关写 "agent" 才走 agent，没写=手写文案；对战侧的 smart 在下方 versus 分支直接走 agent。
-    const useAgent = src === 'agent' || ((src === 'auto' || src === 'smart') && stageCfg === 'agent');
+    // 结算台词=胜者感言（2026-12-06 用户拍板「结算的文案交给角色发言」）：与 #vnarr 结算
+    // 横幅同一句（matchEndLine 缓存；agent 预生成结果已在横幅处等过 4s，waitMs=0 直取缓存
+    // 或手写池，不重复请求）；旧「useAgent 时 agentSay('win') 气泡」合并进这条，不再双发。
     let narr = '';
-    if (!useAgent) {
-      try { narr = (await import('./survival.js')).survNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
-    }
+    try { narr = (await import('./useSpeech.js')).matchEndLine(winner, 0).text || ''; } catch { /* 无配置 */ }
     const end = useSurvEndStore();
     const retry = {
       mode: 'survival',
@@ -364,11 +358,6 @@ export async function onMatchResult(winner) {
         retry);
     }
     window.__tfSurvEndShown = Date.now(); // 探针观测点
-    // agent 模式：结算旁白走 speech 气泡（胜者侧发言），面板用默认文案
-    if (useAgent) {
-      const { agentSay } = await import('./useSpeech.js');
-      agentSay(winner === 1 ? 'p1' : 'p2', 'win');
-    }
     return;
   }
   // 对战 / 练习（2026-12-01 用户扩展需求：三模式统一结算面板）：
@@ -390,32 +379,14 @@ export async function onMatchResult(winner) {
     session: q.get('session') || '',
   };
   const title = MODE === 'practice' ? '练习结束' : (winner === 1 ? '对战胜利' : '对战失利');
-  // 旁白：文案源三态——agent 模式走 speech 气泡，手写模式用 mapping.versus 旁白
-  const stg = useSettingsStore();
-  // ★ 2026-12-05 加 smart（用户拍板）：对战/练习没有每关配置可跟，smart=直接 agent 生成
-  //  （agent 失败/超时静默 → 结算面板默认文案）；auto 在此维持手写兜底（跟每关配置的语义
-  //  对没有每关配置的模式无意义）。
-  const _narrSrc = stg.battle.narrSource || 'handwritten';
-  const useAgent = _narrSrc === 'agent' || _narrSrc === 'smart';
+  // 结算台词=胜者感言（2026-12-06 用户拍板「结算的文案交给角色发言」）：与 #vnarr 横幅
+  // 同一句（matchEndLine 缓存；agent 预生成结果已在横幅处等过，waitMs=0 不重复等待/请求）。
+  // 旧「useAgent 时 agentSay('win') 气泡」合并进这条，不再双发；文案源四态判定在 matchEndLine 内部。
   let narr = '';
-  if (!useAgent) {
-    try { narr = (await import('./survival.js')).vsNarr(winner === 1 ? 'win' : 'lose') || ''; } catch { /* 无配置 */ }
-  } else {
-    // ★ 2026-12-05 局旁白（预生成）：agent/smart 档结算面板显示 narrWin/narrLose 缓存；
-    //   预生成失败（null/未发起）→ 落默认文案，胜者台词气泡（agentSay 'win'）保持。
-    try {
-      const mn = window.__tfMatchNarr || {};
-      const t = await (winner === 1 ? mn.win : mn.lose);
-      if (t) narr = t;
-    } catch { /* 预生成不可用 */ }
-  }
+  try { narr = (await import('./useSpeech.js')).matchEndLine(winner, 0).text || ''; } catch { /* 无配置 */ }
   const msg = narr || (winner === 1 ? 'P1 获胜 · 可再来一局或重新选人' : winner === 2 ? 'P2 获胜' : '平局/对局中止');
   end.open(winner === 1 ? 'win' : 'lose', title, msg, retry);
   window.__tfSurvEndShown = Date.now(); // 探针观测点
-  if (useAgent) {
-    const { agentSay } = await import('./useSpeech.js');
-    agentSay(winner === 1 ? 'p1' : 'p2', 'win');
-  }
 }
 
 /** 装配 TF_* 信号处理器（App 挂载后调一次） */
@@ -443,6 +414,8 @@ export function installBattleLayer() {
   });
   // 调试钩子（旧 l.6715）：探针可注入一次结算（真机回归「打完一局不黑屏」用）
   window.__tfInjectResult = (w) => onMatchResult(w);
+  // 调试钩子（2026-12-06）：探针可注入 TF_OVER（回归回合横幅/比分/回合结束发言，不开引擎）
+  window.__tfInjectOver = (s) => onTfOver(s);
   // 引擎血条头像覆盖层：图片挂了时露出的首字取头像条同口径的显示名
   installHudAvatar({ glyphOf: (side) => faceInfo(side === 1 ? 'p1' : 'p2').name });
 }
