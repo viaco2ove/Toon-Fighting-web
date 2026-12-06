@@ -200,17 +200,27 @@ async function speakLocal(item, gen) {
   });
 }
 
-/** 档位 backend：后端按角色音色合成（/api/conn/agent/tts → /game/streamvoice）；失败静默，__tfVoiceLog 供探针 */
+/** 档位 backend：后端按角色音色合成（/api/conn/agent/tts → /game/streamvoice）。
+ *  返回 {ok, error?, bytes?}：对局 pump 忽略返回值（失败静默），设置页测试要如实报错。
+ *  item.charId 可选直通（设置页测试没开打、battle.curP1 为空时用它指定角色）。 */
 async function playBackend(item) {
   const conn = useConnStore();
-  const c = roleOf(item.side);
-  if (!c) return;
+  const battle = useBattleStore();
+  const charId = item.charId || (item.side === 'p1' ? (battle.curP1 || '') : (battle.curP2 || ''));
+  const c = (((conn.roster && conn.roster.storyChars) || []).find((x) => x.charId === charId)) || null;
+  if (!c) return { ok: false, error: '没有该侧的开打角色' };
   const push = (x) => {
     (window.__tfVoiceLog = window.__tfVoiceLog || []).push(Object.assign({ side: item.side, t: Date.now() }, x));
   };
   const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
   const v = roleMeta.voice || {};
-  if (!v || (!v.mode && !v.referenceAudioPath)) { push({ ev: 'novoice' }); slog('backend-novoice', { side: item.side }); return; }
+  if (!v || (!v.mode && !v.referenceAudioPath)) { push({ ev: 'novoice' }); slog('backend-novoice', { side: item.side }); return { ok: false, error: '该角色没配置后端音色（会话角色的 voice 字段为空），后端合成不了' }; }
+  // ★ 2026-12-06 后端实测：mode=text + voicePresetId（story_std_male 之类）后端一律 400
+  //   「Param Incorrect」；**只有带 referenceAudioPath 的 clone 方式能合成成功**。
+  //   而后端存的 voiceMode 常与实际可用形态对不上（林羽/许飞都是 mode=text 却带参考音频）。
+  //   所以：只要有参考音频就走 clone，没有才按 mode 走（preset/mix/prompt_voice）。
+  const refPath = String(v.referenceAudioPath || '').trim();
+  const effMode = refPath ? 'clone' : (v.mode || 'clone');
   const ac = new AbortController();
   VO.ac = ac;
   let r;
@@ -220,24 +230,24 @@ async function playBackend(item) {
       body: JSON.stringify({
         text: item.text, speed: 1.1,
         voice: {
-          mode: v.mode || 'clone',
+          mode: effMode,
           presetId: v.presetId || '',
-          referenceAudioPath: v.referenceAudioPath || '',
+          referenceAudioPath: refPath,
           referenceText: v.referenceText || '',
           promptText: v.promptText || '',
           mixVoices: v.mixVoices || [],
         },
       }),
     });
-  } catch (e) { push({ ev: 'exc', error: e && e.message }); slog('backend-err', { side: item.side, error: e && e.message }); return; }
+  } catch (e) { push({ ev: 'exc', error: e && e.message }); slog('backend-err', { side: item.side, error: e && e.message }); return { ok: false, error: '语音请求失败：' + ((e && e.message) || e) }; }
   if (VO.ac === ac) VO.ac = null;
-  if (!r.ok) { push({ ev: 'http' + r.status }); slog('backend-err', { side: item.side, error: 'http' + r.status }); return; }
+  if (!r.ok) { push({ ev: 'http' + r.status }); slog('backend-err', { side: item.side, error: 'http' + r.status }); return { ok: false, error: '语音接口 HTTP ' + r.status }; }
   const ct = r.headers.get('content-type') || '';
   if (!/^audio\//.test(ct)) {
     const j = await r.json().catch(() => null);
     push({ ev: 'err', error: j && j.error });
     slog('backend-err', { side: item.side, error: (j && j.error) || 'no-audio' });
-    return;
+    return { ok: false, error: (j && j.error) || '后端没返回音频流' };
   }
   const blob = await r.blob();
   const url = URL.createObjectURL(blob);
@@ -255,6 +265,7 @@ async function playBackend(item) {
     a.addEventListener('pause', end);
     setTimeout(end, 60000);
   });
+  return { ok: true, bytes: blob.size };
 }
 
 // ---------------------------------------------------------------- 说话人
@@ -479,6 +490,8 @@ export async function matchEndLine(winner, waitMs = 4000) {
 /** 回合开始台词等 agent 的上限：TF_ROUND 在回合宣告（roundstate 1）时就发，
  *  引擎的 ROUND N / FIGHT 宣告约 2s，再给 6s 足够；超时双方各走一条兜底。 */
 const ROUND_START_WAIT = 8000;
+/** 设置页「测试语音」的同口径提示：实战中回合开始台词最多等这么久，超过就走兜底文案 */
+export const ROUND_SPEECH_LIMIT_MS = ROUND_START_WAIT;
 /** 回合结束台词在 TF_OVER 之后最多再等这么久（预生成请求本身最多 25s） */
 const ROUND_END_WAIT = 4000;
 
@@ -638,4 +651,92 @@ export function installSpeechHooks() {
   window.__tfAgentSay = agentSay;
   window.__tfShowSpeech = showSpeech;
   window.__tfTts = { speakLines, stopSpeech, status: ttsStatus };
+}
+
+// ---------------------------------------------------------------- 设置页「测试语音」
+/** 真实走一遍发言链路：后端生成台词（实时等待计时）→ 显示文字 → 按当前档位播放。
+ *  对局里这条链任何失败都是静默跳过的，这里每一步都要如实报错。
+ *  台词耗时超过 ROUND_SPEECH_LIMIT_MS 时标记 slow（实战会改用兜底文案），但仍然播放。
+ *  onProgress：{phase:'waiting',waitSec} 每 0.2s 一次 → {phase:'text',waitSec,text} → 结束。
+ *  charId 可选：指定测试角色（设置页下拉选当前故事的角色）；缺省=本局 P1 → 名册第一个。
+ *  返回 { ok, agentMs, playMs, text, slow, playError, fellBackLocal, error }。 */
+export async function testBackendSpeech(onProgress, charId) {
+  const prog = (x) => { try { onProgress && onProgress(x); } catch { /* UI 回调异常不影响 */ } };
+  const fail = (error, extra) => { const r = Object.assign({ ok: false, error }, extra || {}); prog({ phase: 'error', error }); return r; };
+  const st = useSettingsStore();
+  const conn = useConnStore();
+  const battle = useBattleStore();
+  if (st.battle.speech === 'off') return fail('当前「开场发言」是关闭档：不出字也不出声，先选一个发言档位');
+  if (!conn.on || !conn.roster) return fail('未连接故事会话：后端台词要联动会话才可用（主界面 → 故事，登录并选会话）');
+  const chars = (conn.roster && conn.roster.storyChars) || [];
+  // 指定角色优先（设置页下拉）；没指定=本局 P1 → 名册第一个
+  const c = (charId && chars.find((x) => x.charId === charId))
+    || chars.find((x) => x.charId === (battle.curP1 || ''))
+    || chars[0];
+  if (!c) return fail('会话名册里没有角色：先在实体绑定里保存角色');
+  const roleMeta = conn.storyRoles.find((r) => r.name === c.name) || {};
+  const req0 = buildSpeechRequest({
+    side: 'p1', kind: 'roundStart', storyName: conn.storyName,
+    worldText: worldText(),
+    role: {
+      name: c.name,
+      profession: c.profession || roleMeta.profession || '',
+      description: c.description || roleMeta.description || '',
+      roleType: c.roleType || roleMeta.roleType || 'npc',
+      skills: roleMeta.skills || [],
+    },
+  });
+  // ---- ① 后端生成台词（与对局同一通道 /api/conn/agent/chat，25s 上限同预生成请求） ----
+  const t0 = Date.now();
+  const tick = setInterval(() => prog({ phase: 'waiting', waitSec: (Date.now() - t0) / 1000 }), 200);
+  let r;
+  try {
+    r = await fetch('/api/conn/agent/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(25000),
+      body: JSON.stringify({
+        systemPrompt: req0.input.systemPrompt,
+        userPrompt: req0.input.userPrompt,
+        aiConfigKey: req0.aiConfigKey,
+      }),
+    }).then((x) => x.json());
+  } catch (e) {
+    clearInterval(tick);
+    const msg = (e && e.name === 'TimeoutError') ? '台词请求超时（25 秒无响应）' : '台词请求失败：' + ((e && e.message) || e);
+    return fail(msg, { agentMs: Date.now() - t0 });
+  }
+  clearInterval(tick);
+  const agentMs = Date.now() - t0;
+  if (!r || !r.ok) return fail('后端返回错误：' + ((r && r.error) || '未知'), { agentMs });
+  const text = cleanLine(r.text || '');
+  if (!text) return fail('后端返回了空台词', { agentMs });
+  prog({ phase: 'text', waitSec: agentMs / 1000, text });
+  slog('test-text', { ms: agentMs, text: text.slice(0, 40) });
+  // ---- ② 播放（超时也要播：backend 失败自动回落本地朗读） ----
+  const slow = agentMs > ROUND_START_WAIT;
+  const t1 = Date.now();
+  let playError = null;
+  let fellBackLocal = false;
+  const mode = speechMode();
+  if (mode === 'backend') {
+    const pr = await playBackend({ side: 'p1', text, charId: c.charId });
+    if (pr && pr.ok === false) {
+      playError = pr.error || '后端语音失败';
+      const tts = nativeTts();
+      if (tts) { fellBackLocal = true; try { await tts.speak({ text, lang: 'zh-CN', rate: 1.1 }); } catch { /* 主错误已报 */ } }
+      else if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') { fellBackLocal = true; await speakLocal({ side: 'p1', text }, VO.gen); }
+    }
+  } else {
+    const tts = nativeTts();
+    try {
+      if (tts) await tts.speak({ text, lang: 'zh-CN', rate: 1.1 });
+      else if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') await speakLocal({ side: 'p1', text }, VO.gen);
+      else playError = '此环境没有语音合成能力';
+    } catch (e) { playError = (e && e.message) || '本地朗读失败'; }
+  }
+  const playMs = Date.now() - t1;
+  slog('test-play', { ms: playMs, mode, error: playError || undefined, fellBackLocal });
+  const res = { ok: !playError, agentMs, playMs, text, slow, playError, fellBackLocal, role: c.name };
+  prog(Object.assign({ phase: 'done' }, res));
+  return res;
 }

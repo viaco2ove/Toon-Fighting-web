@@ -69,6 +69,8 @@ public class ConnApi {
             if (path.equals("/api/conn/register")) return login(req);
             // 通用 LLM 通道（发言 agent 用）：提示词在前端构造，这里只透传给后端 plugin-llm
             if (path.equals("/api/conn/agent/chat")) return agentChat(req);
+            // 后端语音合成（backend 档）：按角色音色调 /game/streamvoice → 取回音频字节
+            if (path.equals("/api/conn/agent/tts")) return agentTts(req);
             if (path.startsWith("/api/conn/agent/")) return notSupported("agent");
             if (path.equals("/api/conn/story")) {
                 JSONObject o = new JSONObject();
@@ -215,7 +217,11 @@ public class ConnApi {
                     java.util.Iterator<String> it = pr.keys();
                     while (it.hasNext()) {
                         String k = it.next();
-                        m2.put(k, pr.get(k));
+                        Object v = pr.get(k);
+                        // ★ 空值不覆盖：playerRole 里的空 voice 字段会把 base 的有效音色冲掉
+                        if (v == null || JSONObject.NULL.equals(v)) continue;
+                        if (v instanceof String && ((String) v).isEmpty()) continue;
+                        m2.put(k, v);
                     }
                     merged.put(m2);
                 } else {
@@ -257,7 +263,10 @@ public class ConnApi {
                 if (c instanceof JSONObject) card = (JSONObject) c;
             } catch (Exception ignored) { /* 卡片 JSON 坏了按空处理 */ }
         }
-        String name = r.optString("name", "").trim();
+        // ★ 2026-12-06：user 类型角色的配置名在 parameterCardJson.name（「林羽」），
+        //   角色表里的 name 是通用占位（「用户」）。名字口径必须统一成配置名，
+        //   否则前端按名字匹配音色（storyRoles.find(name)）对不上 → 主角永远没音色。
+        String name = firstNonEmpty(card.optString("name", ""), r.optString("name", "")).trim();
         JSONObject o = new JSONObject();
         o.put("id", r.optString("id", name).trim());
         o.put("name", name);
@@ -279,6 +288,22 @@ public class ConnApi {
         }
         o.put("skills", sk);
         o.put("sample", cut(r.optString("sample", ""), 200));
+        // 音色配置（★与 serve.cjs normalizeRole 同口径，2026-12-06 补：之前漏裁导致手机上
+        // 「文字+后端语音」永远报「没配置音色」——后端数据明明有 voiceMode/voiceReferenceAudioPath）。
+        // mode 与后端 VoiceMode 枚举同口径：text|clone|mix|prompt_voice
+        JSONObject voice = new JSONObject();
+        voice.put("mode", r.optString("voiceMode", "").trim());
+        voice.put("presetId", r.optString("voicePresetId", "").trim());
+        voice.put("referenceAudioPath", r.optString("voiceReferenceAudioPath", "").trim());
+        voice.put("referenceText", r.optString("voiceReferenceText", "").trim());
+        voice.put("promptText", r.optString("voicePromptText", "").trim());
+        JSONArray mvIn = r.optJSONArray("voiceMixVoices");
+        JSONArray mv = new JSONArray();
+        if (mvIn != null) {
+            for (int i = 0; i < mvIn.length() && i < 6; i++) mv.put(mvIn.get(i));
+        }
+        voice.put("mixVoices", mv);
+        o.put("voice", voice);
         return o;
     }
 
@@ -418,6 +443,146 @@ public class ConnApi {
             o.put("error", e.getMessage() == null ? String.valueOf(e) : e.getMessage());
             return McpHttpServer.Response.json(o.toString());
         }
+    }
+
+    // ------------------------------------------------------------ agent/tts（后端按角色音色合成）
+
+    /** TTS 内存缓存（同台词+音色+语速不重复合成；LRU 64 条，与 serve.cjs 的 TTS_CACHE 同口径） */
+    private static final java.util.LinkedHashMap<String, CachedAudio> TTS_CACHE =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, CachedAudio> e) {
+                    return size() > 64;
+                }
+            };
+
+    private static final class CachedAudio {
+        final byte[] bytes;
+        final String ct;
+        CachedAudio(byte[] b, String c) { bytes = b; ct = c; }
+    }
+
+    /**
+     * 后端语音合成（backend 档朗读）：voice{mode,presetId,referenceAudioPath,referenceText,
+     * promptText,mixVoices} → POST /game/streamvoice → 拿 audioUrl → 取回音频字节。
+     * 与 serve.cjs 的 /api/conn/agent/tts 同契约：成功回 audio/* 字节，失败回 {ok:false,error}。
+     * 合成要等模型：streamvoice 读超时放宽到 90s（前端 Audio/探针等得起，测试按钮会显示等待秒数）。
+     */
+    private McpHttpServer.Response agentTts(McpHttpServer.Request req) throws Exception {
+        JSONObject input;
+        try {
+            input = new JSONObject(req.body == null || req.body.isEmpty() ? "{}" : req.body);
+        } catch (Exception e) {
+            return ttsErr("body 需为 JSON");
+        }
+        String text = input.optString("text", "").trim();
+        if (text.length() > 300) text = text.substring(0, 300);
+        if (text.isEmpty()) return ttsErr("缺 text");
+        JSONObject v = input.optJSONObject("voice");
+        if (v == null) v = new JSONObject();
+        String mode0 = v.optString("mode", "text").trim();
+        if (!mode0.equals("clone") && !mode0.equals("mix") && !mode0.equals("prompt_voice") && !mode0.equals("text")) mode0 = "text";
+        // ★ 2026-12-06 后端实测：mode=text + voicePresetId（story_std_male 之类）后端一律 400
+        //   「Param Incorrect」；只有带 referenceAudioPath 的 clone 能合成成功。
+        //   后端存的 voiceMode 常与实际可用形态对不上（林羽/许飞 mode=text 却带参考音频）
+        //   → 有参考音频一律走 clone。
+        String refPath0 = v.optString("referenceAudioPath", "").trim();
+        String mode = refPath0.isEmpty() ? mode0 : "clone";
+        double speed = input.optDouble("speed", 1.1);
+        if (speed <= 0) speed = 1.1;
+        if (speed > 2) speed = 2;
+        String voiceKey = mode.equals("clone") ? v.optString("referenceAudioPath", "").trim()
+                : mode.equals("mix") ? (v.optJSONArray("mixVoices") == null ? "[]" : v.optJSONArray("mixVoices").toString())
+                : mode.equals("prompt_voice") ? v.optString("promptText", "").trim()
+                : v.optString("presetId", "").trim();
+        String key = mode + "|" + voiceKey + "|" + speed + "|" + text;
+        synchronized (TTS_CACHE) {
+            CachedAudio hit = TTS_CACHE.get(key);
+            if (hit != null) return audioResponse(hit);
+        }
+        JSONObject b = new JSONObject();
+        b.put("text", text).put("mode", mode).put("speed", speed).put("use_cache", true);
+        if (mode.equals("clone")) {
+            String rp = v.optString("referenceAudioPath", "").trim();
+            if (rp.isEmpty()) return ttsErr("该角色没有配置克隆参考音频");
+            b.put("referenceAudioPath", rp);
+            String rt = v.optString("referenceText", "").trim();
+            if (!rt.isEmpty()) b.put("referenceText", rt);
+        } else if (mode.equals("text")) {
+            String pid = v.optString("presetId", "").trim();
+            if (pid.isEmpty()) return ttsErr("该角色没有配置预设音色");
+            b.put("voiceId", pid);
+        } else if (mode.equals("mix")) {
+            JSONArray mvIn = v.optJSONArray("mixVoices");
+            JSONArray mv = new JSONArray();
+            if (mvIn != null) {
+                for (int i = 0; i < mvIn.length() && i < 6; i++) {
+                    JSONObject m = mvIn.optJSONObject(i);
+                    if (m == null) continue;
+                    String vid = m.optString("voiceId", "").trim();
+                    if (vid.isEmpty()) continue;
+                    JSONObject mm = new JSONObject().put("voiceId", vid);
+                    if (m.has("weight")) mm.put("weight", m.optDouble("weight"));
+                    mv.put(mm);
+                }
+            }
+            if (mv.length() == 0) return ttsErr("该角色没有配置混音音色");
+            b.put("mixVoices", mv);
+        } else {
+            String pt = v.optString("promptText", "").trim();
+            if (pt.isEmpty()) return ttsErr("该角色没有配置音色提示词");
+            b.put("promptText", pt);
+        }
+        JSONObject r;
+        try {
+            r = bf("/game/streamvoice", b, true, "POST", 90000);
+        } catch (Exception e) {
+            return ttsErr(e.getMessage() == null ? "语音合成失败" : e.getMessage());
+        }
+        String audioUrl = r == null ? "" : r.optString("audioUrl", "").trim();
+        if (audioUrl.isEmpty()) {
+            String msg = r == null ? "" : r.optString("message", r.optString("error", ""));
+            return ttsErr(msg.isEmpty() ? "后端没有返回音频地址" : msg);
+        }
+        // audioProxy 地址自带 token 参数，直接取流（60s）
+        byte[] ab;
+        String ct;
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URL(audioUrl).openConnection();
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(60000);
+            int code = conn.getResponseCode();
+            if (code >= 400) return ttsErr("音频代理返回 " + code);
+            java.io.InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            ab = bos.toByteArray();
+            String c = conn.getContentType();
+            ct = (c == null || c.isEmpty()) ? "audio/wav" : c.split(";")[0].trim();
+        } catch (Exception e) {
+            return ttsErr("音频拉取失败：" + (e.getMessage() == null ? e : e.getMessage()));
+        }
+        if (ab.length < 512) return ttsErr("音频内容异常（" + ab.length + "B）");
+        CachedAudio ca = new CachedAudio(ab, ct);
+        synchronized (TTS_CACHE) { TTS_CACHE.put(key, ca); }
+        return audioResponse(ca);
+    }
+
+    private static McpHttpServer.Response audioResponse(CachedAudio ca) {
+        McpHttpServer.Response r = new McpHttpServer.Response();
+        r.contentType = ca.ct;
+        r.body = ca.bytes;
+        return r;
+    }
+
+    private static McpHttpServer.Response ttsErr(String msg) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ok", false);
+        o.put("error", msg == null ? "语音合成失败" : msg);
+        return McpHttpServer.Response.json(o.toString());
     }
 
     // ------------------------------------------------------------ 后端调用

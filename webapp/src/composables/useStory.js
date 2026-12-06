@@ -78,6 +78,26 @@ export function composeRoster(chars, saved) {
   const pack = usePackStore();
   const savedMap = new Map(((saved && saved.storyChars) || []).map((c) => [c.name, c]));
   const packRoster = packRosterByName();
+  // ★ 2026-12-06：主角（user 类型角色）的名字口径——后端 normalizeRole 已统一取
+  //   parameterCardJson.name（配置名，如「林羽」），角色表里的 name 只是通用占位（「用户」）。
+  //   资产集 roster.json 的 player 角色与后端 playerRole 是同一个人：按名字对齐，
+  //   名字取配置名，职业/描述以资产集为准（那边更全），音色等后端字段原样带过来。
+  const packPlayer = [...packRoster.values()].find((r) => r && (r.isPlayer || r.roleType === 'player')) || null;
+  const backendPlayer = (chars || []).find((c) => c && c.roleType === 'player') || null;
+  const mergedChars = (chars || []).filter((c) => c && c.roleType !== 'player');
+  if (backendPlayer) {
+    const bpName = String(backendPlayer.name || '').trim();
+    const packName = packPlayer ? String(packPlayer.name || '').trim() : '';
+    // 名字一致（后端已给配置名）→ 直接用；不一致 → 以资产集名为准并合并两边字段
+    const name = packName && packName !== bpName ? packName : bpName;
+    mergedChars.unshift(Object.assign({}, backendPlayer, {
+      name,
+      roleType: 'player',
+      profession: (packPlayer && (packPlayer.profession || packPlayer.desc)) || backendPlayer.profession || '',
+      description: (packPlayer && (packPlayer.desc || packPlayer.description)) || backendPlayer.description || '',
+    }));
+  }
+  chars = mergedChars;
   const professionFor = (name, s) => {
     if (s && s.profession) return s.profession;
     if (pack.roster && Array.isArray(pack.roster.chars)) {

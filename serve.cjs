@@ -348,9 +348,12 @@ const TTS_CACHE = new Map();
 // 字段口径来自后端 listImportableRoles / buildMiniGameRoleOptions。
 function normalizeRole(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
-  let card = {};
+  const card = {};
   try { card = typeof r.parameterCardJson === 'string' ? JSON.parse(r.parameterCardJson || '{}') : (r.parameterCardJson || {}); } catch { card = {}; }
-  const name = String(r.name || '').trim();
+  // ★ 2026-12-06：user 类型角色的配置名在 parameterCardJson.name（「林羽」），
+  //   角色表里的 name 是通用占位（「用户」）。名字口径必须统一成配置名，
+  //   否则前端按名字匹配音色（storyRoles.find(name)）对不上 → 主角永远没音色。
+  const name = String(card.name || r.name || '').trim();
   return {
     id: String(r.id || name).trim(),
     name,
@@ -869,7 +872,13 @@ async function handleApi(req, res, urlPath, query) {
         const text = String(input.text || '').trim().slice(0, 300);
         if (!text) return json(res, 200, { ok: false, error: '缺 text' });
         const v = (input.voice && typeof input.voice === 'object') ? input.voice : {};
-        const mode = ['text', 'clone', 'mix', 'prompt_voice'].includes(String(v.mode)) ? String(v.mode) : 'text';
+        const mode0 = ['text', 'clone', 'mix', 'prompt_voice'].includes(String(v.mode)) ? String(v.mode) : 'text';
+        // ★ 2026-12-06 后端实测：mode=text + voicePresetId（story_std_male 之类）后端一律 400
+        //   「Param Incorrect」；只有带 referenceAudioPath 的 clone 能合成成功。
+        //   后端存的 voiceMode 常与实际可用形态对不上（林羽/许飞 mode=text 却带参考音频）
+        //   → 有参考音频一律走 clone。
+        const refPath0 = String(v.referenceAudioPath || '').trim();
+        const mode = refPath0 ? 'clone' : mode0;
         const speed = Number(input.speed) > 0 ? Math.min(2, Number(input.speed)) : 1.1;
         const voiceKey = mode === 'clone' ? String(v.referenceAudioPath || '')
           : mode === 'mix' ? JSON.stringify(v.mixVoices || [])

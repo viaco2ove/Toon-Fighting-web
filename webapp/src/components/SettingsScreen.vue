@@ -386,21 +386,67 @@ const stUser = ref('');
 const stPass = ref('');
 const authMsg = ref({ cls: '', text: '' });
 // 语音能力自检（2026-12-06）：Android WebView 没有 speechSynthesis、APK 走原生系统 TTS；
-// 选了「文字+语音朗读」但本机没有可用引擎时要如实提示（不再无声装有声）
-const speechHint = ref('台词气泡 + 朗读，agent 生成失败自动跳过');
-onMounted(async () => {
-  try {
-    const { ttsStatus } = await import('../composables/useSpeech.js');
-    const s = await ttsStatus();
-    if (s.via === 'native') {
-      speechHint.value = s.available
-        ? ('系统 TTS 引擎：' + (s.engine || '内置') + '，读台词不用联网')
-        : '本机没有可用的语音引擎，「语音朗读」不会出声';
-    } else if (s.via === 'none') {
-      speechHint.value = '本环境没有语音合成能力，「语音朗读」不会出声';
-    }
-  } catch (e) { /* 检测失败保留默认提示 */ }
+// 选了「文字+语音朗读」但本机没有可用引擎时要如实提示（不再无声装有声）。
+// hint 按当前档位给不同的话——backend 档要联网（合成也在后端），别再拿「系统 TTS 不用联网」误导。
+const ttsInfo = ref(null);
+const speechHint = computed(() => {
+  const m = st.battle.speech;
+  if (m === 'off') return '关闭：不出字也不出声';
+  if (m === 'text') return '只显示文字气泡，不朗读';
+  const t = ttsInfo.value;
+  if (m === 'backend') {
+    const local = (t && t.available) ? '本机朗读可用（后端音色失败时兜底）' : '本机没有可用朗读，后端音色失败会无声';
+    return '台词后端生成 + 后端音色合成（要联网）；' + local;
+  }
+  if (t && t.via === 'native') {
+    return t.available
+      ? ('系统 TTS 引擎：' + (t.engine || '内置') + '，读台词不用联网')
+      : '本机没有可用的语音引擎，「语音朗读」不会出声';
+  }
+  if (t && t.via === 'none') return '本环境没有语音合成能力，「语音朗读」不会出声';
+  return '台词气泡 + 朗读，agent 生成失败自动跳过';
 });
+onMounted(async () => {
+  try { ttsInfo.value = await (await import('../composables/useSpeech.js')).ttsStatus(); }
+  catch (e) { /* 检测失败保留空信息 */ }
+});
+
+// ---- 语音链路测试（2026-12-06 用户需求：真实走一遍 台词→显示→播放，有错报错、等待计时） ----
+const spTest = ref({ running: false, cls: '', msg: '' });
+const spChar = ref('');   // 测试角色（conn.roster.storyChars 的 charId；''=自动：本局 P1 → 名册第一个）
+const testChars = computed(() => ((conn.roster && conn.roster.storyChars) || []));
+const fmtS = (ms) => (ms / 1000).toFixed(1) + 's';
+async function runSpeechTest() {
+  if (spTest.value.running) return;
+  spTest.value = { running: true, cls: '', msg: '正在请求后端台词… 0.0s' };
+  let mod;
+  try { mod = await import('../composables/useSpeech.js'); }
+  catch (e) { spTest.value = { running: false, cls: 'err', msg: '加载语音模块失败：' + ((e && e.message) || e) }; return; }
+  const limitS = Math.round((mod.ROUND_SPEECH_LIMIT_MS || 8000) / 1000);
+  let r;
+  try {
+    r = await mod.testBackendSpeech((p) => {
+      if (p.phase === 'waiting') spTest.value.msg = '正在请求后端台词… ' + p.waitSec.toFixed(1) + 's';
+      else if (p.phase === 'text') spTest.value.msg = '台词 ' + p.waitSec.toFixed(1) + 's：「' + p.text + '」\n正在播放语音…';
+    }, spChar.value || undefined);
+  } catch (e) { r = { ok: false, error: (e && e.message) || String(e) }; }
+  // 连台词都没拿到 = 整体失败，只报错
+  if (!r.text) {
+    spTest.value = { running: false, cls: 'err', msg: '✗ ' + (r.error || '测试失败') };
+    return;
+  }
+  let head = (r.slow ? '⚠' : '✓') + ' [' + (r.role || '?') + '] 台词 ' + fmtS(r.agentMs) + '：「' + r.text + '」';
+  if (r.slow) head += '\n⚠ 超过回合内能正常语音的时限（约 ' + limitS + ' 秒）：实战中这句等不到，会直接用兜底文案；现在仍播放给你听';
+  let cls = 'ok';
+  let tail;
+  if (r.playError) {
+    cls = 'err';
+    tail = '✗ 语音没播出来：' + r.playError + (r.fellBackLocal ? '（已改用本机朗读播出）' : '');
+  } else {
+    tail = '✓ 语音播放完成（' + fmtS(r.playMs) + '）' + (r.fellBackLocal ? '·后端音色不可用，本机朗读兜底' : '');
+  }
+  spTest.value = { running: false, cls, msg: head + '\n' + tail };
+}
 function switchAuthMode(m) {
   authMode.value = m;
   stPass.value = '';
@@ -692,6 +738,20 @@ function logoutHint() {
             <option value="backend">文字 + 后端语音</option>
             <option value="off">关闭</option>
           </select></div>
+        <div id="st-speechtest" style="margin:4px 0 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+          <div style="display:flex;gap:8px;width:100%;align-items:center">
+            <select id="st-speech-char" v-model="spChar"
+              style="flex:1;min-width:0;padding:8px 10px;font-size:13px;background:#1c2433;border:1px solid #2e3a4e;border-radius:8px;color:#dfe6f2">
+              <option value="">自动选角色（本局 P1 / 名册第一个）</option>
+              <option v-if="!testChars.length" value="" disabled>（未绑定故事会话）</option>
+              <option v-for="r in testChars" :key="r.charId" :value="r.charId">{{ r.name }}{{ r.profession ? ' · ' + r.profession : '' }}</option>
+            </select>
+            <button id="st-speech-test" :disabled="spTest.running" style="flex:none;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;padding:8px 16px;background:rgba(28,36,51,.6);border:1px solid #2e3a4e;border-radius:8px;color:#dfe6f2"
+              @click="runSpeechTest">{{ spTest.running ? '测试中…' : '▶ 测试语音' }}</button>
+          </div>
+          <div v-if="spTest.msg" class="connstate" :class="spTest.cls" id="st-speech-test-msg"
+            style="white-space:pre-line;line-height:1.8;font-size:12px;max-width:100%">{{ spTest.msg }}</div>
+        </div>
         <div class="setting-line"><label>3 秒倒计时</label><span class="hint">开场 3-2-1</span>
           <select id="st-countdown" v-model="st.battle.countdown" @change="st.save()">
             <option value="on">开（开场 3-2-1）</option>
